@@ -26,6 +26,9 @@ const WIDTH = 8 * COL;
 const HEIGHT = 12 * ROW;
 const pos = (n: { x: number; y: number }) => ({ left: (n.x + 4) * COL, top: (9.8 - n.y) * ROW });
 const TRUNK_POS = pos({ x: 0, y: -1.5 });
+const LEAVES_POS = pos({ x: 3.6, y: 0.1 });
+const SEEDS_POS = pos({ x: -1.9, y: 6.2 });
+const RES = 112;
 
 // one accent per currency, used sparingly
 const DOT: Record<Currency, string> = { sap: "bg-amber-400", leaves: "bg-emerald-400", seeds: "bg-violet-400" };
@@ -40,7 +43,7 @@ const startView = (w: number, h: number): View => ({
 
 // fit the trunk and given nodes in the viewport
 const fitView = (nodes: NodeDef[]) => (w: number, h: number): View => {
-  const ps = [...nodes.map(pos), TRUNK_POS];
+  const ps = [...nodes.map(pos), TRUNK_POS, LEAVES_POS, SEEDS_POS];
   const pad = TRUNK;
   const minX = Math.min(...ps.map((p) => p.left)) - pad;
   const maxX = Math.max(...ps.map((p) => p.left)) + pad;
@@ -105,6 +108,8 @@ export default function Game() {
   const seeds = seedGain(state);
   const visible = NODES.filter((n) => isUnlocked(state, n) || isHinted(state, n));
   const shedReady = lv(state, "blossom") > 0;
+  const hasLeaves = lv(state, "bark") > 0;
+  const hasSeeds = shedReady || state.seedsTotal > 0;
 
   const onNode = (n: NodeDef, max: boolean) => {
     if (n.id === "blossom" && shedReady) {
@@ -131,6 +136,13 @@ export default function Game() {
       >
         <svg className="absolute inset-0 overflow-visible" width={WIDTH} height={HEIGHT}>
           <path d={curve(TRUNK_POS, pos(NODE_MAP.seedling))} fill="none" stroke={LINE.sap} strokeOpacity={0.5} strokeWidth={4} />
+          {hasLeaves && <path d={curve(pos(NODE_MAP.bark), LEAVES_POS)} fill="none" stroke={LINE.leaves} strokeOpacity={0.5} strokeWidth={3} />}
+          {hasSeeds && (
+            <>
+              {shedReady && <path d={curve(pos(NODE_MAP.blossom), SEEDS_POS)} fill="none" stroke={LINE.seeds} strokeOpacity={0.5} strokeWidth={3} />}
+              {state.seedsTotal > 0 && <path d={curve(SEEDS_POS, pos(NODE_MAP.vault))} fill="none" stroke={LINE.seeds} strokeOpacity={0.5} strokeWidth={3} />}
+            </>
+          )}
           {visible.flatMap((n) =>
             n.requires
               .filter((r) => visible.includes(NODE_MAP[r]))
@@ -151,32 +163,21 @@ export default function Game() {
           )}
         </svg>
 
-        {/* trunk: tap for sap */}
-        <button
-          onClick={onTap}
-          className="absolute flex flex-col items-center justify-center gap-1 rounded-full border-2 border-amber-400/50 bg-card font-mono text-card-foreground shadow-lg transition-transform outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 active:scale-95"
-          style={{ left: TRUNK_POS.left - TRUNK / 2, top: TRUNK_POS.top - TRUNK / 2, width: TRUNK, height: TRUNK }}
-        >
-          <span className="text-2xl font-semibold tracking-tight">{fmt(state.sap)}</span>
-          <span className="text-[10px] text-muted-foreground">sap · +{fmt(st.sapPerSec + st.autoTaps * st.tap)}/s</span>
-          {lv(state, "bark") > 0 && (
-            <span className="flex items-center gap-1 text-[11px]">
-              <span className={cn("size-1.5 rounded-full", DOT.leaves)} />
-              {fmt(state.leaves)}
-            </span>
-          )}
-          {state.seedsTotal > 0 && (
-            <span className="flex items-center gap-1 text-[11px]">
-              <span className={cn("size-1.5 rounded-full", DOT.seeds)} />
-              {fmt(state.seeds)}
-            </span>
-          )}
+        {/* resources */}
+        <Resource at={TRUNK_POS} size={TRUNK} currency="sap" value={state.sap} rate={st.sapPerSec + st.autoTaps * st.tap} onClick={onTap}>
+          <span className="text-[10px] text-muted-foreground">tap +{fmt(st.tap)}</span>
           {pops.map((p) => (
             <span key={p.id} className="pop pointer-events-none absolute text-sm text-amber-300" style={{ left: p.x, top: p.y }}>
               +{fmt(p.v)}
             </span>
           ))}
-        </button>
+        </Resource>
+        {hasLeaves && <Resource at={LEAVES_POS} size={RES} currency="leaves" value={state.leaves} rate={st.leavesPerSec} />}
+        {hasSeeds && (
+          <Resource at={SEEDS_POS} size={RES} currency="seeds" value={state.seeds}>
+            {seeds > 0 && <span className="text-[10px] text-muted-foreground">shed +{fmt(seeds)}</span>}
+          </Resource>
+        )}
 
         {visible.map((n) => {
           const { left, top } = pos(n);
@@ -296,5 +297,43 @@ export default function Game() {
         </AlertDialogContent>
       </AlertDialog>
     </div>
+  );
+}
+
+const RING: Record<Currency, string> = {
+  sap: "border-amber-400/50",
+  leaves: "border-emerald-400/50",
+  seeds: "border-violet-400/50",
+};
+
+function Resource({
+  at, size, currency, value, rate, onClick, children,
+}: {
+  at: { left: number; top: number };
+  size: number;
+  currency: Currency;
+  value: number;
+  rate?: number;
+  onClick?: (e: React.MouseEvent) => void;
+  children?: React.ReactNode;
+}) {
+  const Tag = onClick ? "button" : "div";
+  return (
+    <Tag
+      onClick={onClick}
+      className={cn(
+        "absolute flex flex-col items-center justify-center gap-0.5 rounded-full border-2 bg-card font-mono text-card-foreground shadow-lg outline-none",
+        RING[currency],
+        onClick && "transition-transform hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 active:scale-95",
+      )}
+      style={{ left: at.left - size / 2, top: at.top - size / 2, width: size, height: size }}
+    >
+      <span className={cn("font-semibold tracking-tight", size > 120 ? "text-2xl" : "text-lg")}>{fmt(value)}</span>
+      <span className="text-[10px] text-muted-foreground">
+        {currency}
+        {rate !== undefined && ` · +${fmt(rate)}/s`}
+      </span>
+      {children}
+    </Tag>
   );
 }
