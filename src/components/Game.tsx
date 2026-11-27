@@ -19,20 +19,22 @@ import { cn } from "@/lib/utils";
 import { usePanZoom, type View } from "./usePanZoom";
 import { FleetPanel, GearPanel, PANEL_W, ResearchPanel } from "./panels";
 
-const COL = 118;
-const ROW = 96;
+const COL = 130;
+const ROW = 124;
 const NODE = 84;
 const CORE = 148;
 const RES = 112;
 type Pt = { left: number; top: number };
-const pos = (n: { x: number; y: number }): Pt => ({ left: (n.x + 4) * COL, top: (9.8 - n.y) * ROW });
+// grid cell -> canvas px (y grows upward)
+const pos = (n: { x: number; y: number }): Pt => ({ left: (n.x + 6) * COL, top: (10 - n.y) * ROW });
 
-const CORE_POS = pos({ x: 0, y: -1.5 });
-const MATTER_POS = pos({ x: 3.6, y: 0.1 });
-const DARK_POS = pos({ x: -1.9, y: 6.2 });
-const RESEARCH_AT: Pt = { left: -500, top: 600 };
-const FLEET_AT: Pt = { left: 1290, top: 380 };
-const GEAR_AT: Pt = { left: 1290, top: 830 };
+const CORE_POS = pos({ x: 0, y: -0.2 });
+const MATTER_POS = pos({ x: 4, y: 2 });
+const DARK_POS = pos({ x: -2, y: 6 });
+// side panels sit just outside the outermost columns, level with the node that unlocks them
+const RESEARCH_AT: Pt = { left: pos({ x: -4.7, y: 0 }).left - 300, top: pos({ x: 0, y: 2 }).top - 140 };
+const FLEET_AT: Pt = { left: pos({ x: 5.7, y: 0 }).left, top: pos({ x: 0, y: 4 }).top - 150 };
+const GEAR_AT: Pt = { left: FLEET_AT.left, top: FLEET_AT.top + 410 };
 
 // one accent per currency, used sparingly
 const DOT: Record<Currency, string> = { energy: "bg-amber-300", matter: "bg-sky-400", dark: "bg-violet-400" };
@@ -57,15 +59,15 @@ const fitView = (pts: Pt[]) => (w: number, h: number): View => {
   return { s, x: (w - (minX + maxX) * s) / 2, y: (h - (minY + maxY) * s) / 2 };
 };
 
-const curve = (a: Pt, b: Pt) => {
-  const my = (a.top + b.top) / 2;
-  return `M${a.left},${a.top} C${a.left},${my} ${b.left},${my} ${b.left},${b.top}`;
+// org-chart edge: up from parent, across on a bus half a row below the child, up into the child
+const R = 14;
+const elbow = (a: Pt, b: Pt) => {
+  if (Math.abs(a.left - b.left) < 1) return `M${a.left},${a.top} V${b.top}`;
+  const mid = b.top + ROW / 2;
+  const d = Math.sign(b.left - a.left);
+  return `M${a.left},${a.top} V${mid + R} Q${a.left},${mid} ${a.left + d * R},${mid} H${b.left - d * R} Q${b.left},${mid} ${b.left},${mid - R} V${b.top}`;
 };
-// horizontal-leaning curve, for links into side panels
-const hcurve = (a: Pt, b: Pt) => {
-  const mx = (a.left + b.left) / 2;
-  return `M${a.left},${a.top} C${mx},${a.top} ${mx},${b.top} ${b.left},${b.top}`;
-};
+const straight = (a: Pt, b: Pt) => `M${a.left},${a.top} L${b.left},${b.top}`;
 
 type Pop = { id: number; x: number; y: number; v: number };
 
@@ -152,12 +154,12 @@ export default function Game() {
         style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.s})` }}
       >
         <svg className="absolute top-0 left-0 overflow-visible" width={1} height={1}>
-          {link(curve(CORE_POS, pos(NODE_MAP.ignition)), "energy", 4)}
-          {hasMatter && link(curve(pos(NODE_MAP.accretion), MATTER_POS), "matter")}
-          {novaReady && link(curve(pos(NODE_MAP.collapse), DARK_POS), "dark")}
-          {state.darkTotal > 0 && link(curve(DARK_POS, pos(NODE_MAP.remnant)), "dark")}
-          {hasLab && link(hcurve(pos(NODE_MAP.lab), { left: RESEARCH_AT.left + PANEL_W, top: RESEARCH_AT.top + 300 }), "energy", 2)}
-          {hasFleet && link(hcurve(pos(NODE_MAP.hangar), { left: FLEET_AT.left, top: FLEET_AT.top + 260 }), "matter", 2)}
+          {link(straight(CORE_POS, pos(NODE_MAP.ignition)), "energy", 4)}
+          {hasMatter && link(straight(pos(NODE_MAP.accretion), MATTER_POS), "matter")}
+          {novaReady && link(straight(pos(NODE_MAP.collapse), DARK_POS), "dark")}
+          {state.darkTotal > 0 && link(straight(pos(NODE_MAP.collapse), pos(NODE_MAP.remnant)), "dark")}
+          {hasLab && link(straight(pos(NODE_MAP.lab), { left: RESEARCH_AT.left + PANEL_W, top: pos(NODE_MAP.lab).top }), "energy", 2)}
+          {hasFleet && link(straight(pos(NODE_MAP.hangar), { left: FLEET_AT.left, top: pos(NODE_MAP.hangar).top }), "matter", 2)}
           {visible.flatMap((n) =>
             n.requires
               .filter((r) => visible.includes(NODE_MAP[r]))
@@ -166,7 +168,7 @@ export default function Game() {
                 return (
                   <path
                     key={`${r}-${n.id}`}
-                    d={curve(pos(NODE_MAP[r]), pos(n))}
+                    d={elbow(pos(NODE_MAP[r]), pos(n))}
                     fill="none"
                     stroke={lit ? LINE[n.currency] : "var(--border)"}
                     strokeOpacity={lit ? 0.45 : 1}
