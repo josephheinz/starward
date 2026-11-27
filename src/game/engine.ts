@@ -10,11 +10,11 @@ export const BAL = {
   darkBonusExp: 0.25,
   afterglowExp: 0.02,
   /** dark gain = (runEnergy / darkBase)^darkExp */
-  darkBase: 1e8,
+  darkBase: 3e6,
   darkExp: 0.4,
   /** singularity gain = (darkTotal / singBase)^singExp */
-  singBase: 1e5,
-  singExp: 0.35,
+  singBase: 10,
+  singExp: 0.3,
   labGrowth: 1.12,
   offlineCapS: 8 * 3600,
 };
@@ -92,7 +92,7 @@ export function stats(s: GameState) {
   const base = l("ignition") + l("cells") * 2 * 2 ** l("dyson") + l("fusion") * 20 + l("pulsar") * 250;
   const darkBonus = (1 + s.darkTotal) ** (BAL.darkBonusExp + BAL.afterglowExp * l("afterglow"));
   const wellBoost = 1 + 0.25 * l("well") * Math.log10(1 + s.matter);
-  const global = 1.5 ** l("darkenergy") * darkBonus * 3 ** l("inflation");
+  const global = 1.5 ** l("darkenergy") * darkBonus * 2 ** l("inflation");
   const mult =
     1.5 ** l("magnetar") * 1.6 ** l("exotic") * wellBoost * global * labMult(s, "fusion") * (1 + gear(s, "energy") / 100);
   const energyPerSec = base * mult;
@@ -101,7 +101,7 @@ export function stats(s: GameState) {
   const matterPerSec =
     (0.5 * l("accretion") + l("miner")) * 1.6 ** l("comet") * 1.5 ** l("darkflow") * labMult(s, "synthesis") *
     (1 + gear(s, "matter") / 100);
-  const fleetMult = 1.4 ** l("armada") * 2 ** l("spaghetti");
+  const fleetMult = 1.4 ** l("armada") * 1.5 ** l("spaghetti");
   const attack = (5 + gear(s, "attack")) * labMult(s, "weapons") * 1.3 ** l("cannons") * 1.4 ** l("targeting") * fleetMult;
   const maxHull = (50 + gear(s, "hull")) * labMult(s, "shields") * 1.3 ** l("plating") * fleetMult;
   const power = (l("lab") ? 5 : 0) + 2 * l("capacitor") + 3 * l("darkreactor");
@@ -284,7 +284,7 @@ export function advance(s: GameState, seconds: number): GameState {
 
 export function darkGain(s: GameState) {
   if (!lv(s, "collapse")) return 0;
-  const mult = 1.2 ** lv(s, "echo") * 1.5 ** lv(s, "hawking") * labMult(s, "astrometrics");
+  const mult = 1.2 ** lv(s, "echo") * 1.3 ** lv(s, "hawking") * labMult(s, "astrometrics");
   return Math.floor((s.runEnergy / BAL.darkBase) ** BAL.darkExp * mult);
 }
 

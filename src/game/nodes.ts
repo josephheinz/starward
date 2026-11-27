@@ -63,7 +63,7 @@ const DEFS: Def[] = [
   { id: "nanobots", name: "Nanobots", desc: "Hull regen ×1.4", currency: "energy", baseCost: 1e8, growth: 20, max: 25, requires: ["plating"], x: 5, y: 6 },
 
   // supernova
-  { id: "collapse", name: "Collapse", desc: "Unlocks Supernova: reset for dark matter", currency: "energy", baseCost: 1e8, growth: 1, max: 1, requires: ["pulsar", "well"], x: 0, y: 6 },
+  { id: "collapse", name: "Collapse", desc: "Unlocks Supernova: reset for dark matter", currency: "energy", baseCost: 3e6, growth: 1, max: 1, requires: ["pulsar", "well"], x: 0, y: 6 },
 
   // dark matter (kept through Supernova)
   { id: "remnant", name: "Remnant", desc: "Start each run with Ignition, Accretion and Research Lab", currency: "dark", baseCost: 1, growth: 1, max: 1, requires: [], x: 0, y: 7, layer: "dark" },
@@ -71,19 +71,19 @@ const DEFS: Def[] = [
   { id: "autopilot", name: "Autopilot", desc: "Auto-tap once more per second", currency: "dark", baseCost: 3, growth: 1.9, max: 20, requires: ["remnant"], x: 1, y: 8, layer: "dark" },
   { id: "darkflow", name: "Dark Flow", desc: "Matter/s ×1.5", currency: "dark", baseCost: 5, growth: 4, max: 40, requires: ["darkenergy"], x: -2, y: 9, layer: "dark" },
   { id: "darkreactor", name: "Dark Reactor", desc: "+3 research power", currency: "dark", baseCost: 4, growth: 2, max: 30, requires: ["darkenergy"], x: -1, y: 9, layer: "dark" },
-  { id: "echo", name: "Echo", desc: "Dark matter from Supernova ×1.2", currency: "dark", baseCost: 10, growth: 6, max: 25, requires: ["darkenergy", "autopilot"], x: 0, y: 9, layer: "dark" },
+  { id: "echo", name: "Echo", desc: "Dark matter from Supernova ×1.2", currency: "dark", baseCost: 5, growth: 6, max: 25, requires: ["darkenergy", "autopilot"], x: 0, y: 9, layer: "dark" },
   { id: "afterglow", name: "Afterglow", desc: "Dark matter's energy bonus grows faster", currency: "dark", baseCost: 50, growth: 8, max: 5, requires: ["autopilot"], x: 2, y: 9, layer: "dark" },
   { id: "armada", name: "Dark Armada", desc: "Fleet attack and hull ×1.4", currency: "dark", baseCost: 25, growth: 5, max: 30, requires: ["autopilot"], x: 3, y: 9, layer: "dark" },
 
   // black hole
-  { id: "horizon", name: "Event Horizon", desc: "Unlocks Black Hole: reset dark matter for singularities", currency: "dark", baseCost: 1e6, growth: 1, max: 1, requires: ["echo"], x: 0, y: 10, layer: "dark" },
+  { id: "horizon", name: "Event Horizon", desc: "Unlocks Black Hole: reset dark matter for singularities", currency: "dark", baseCost: 15, growth: 1, max: 1, requires: ["echo"], x: 0, y: 10, layer: "dark" },
 
   // singularities (never reset)
   { id: "singcore", name: "Singularity", desc: "Start each cycle with Remnant and 10 dark matter", currency: "sing", baseCost: 1, growth: 1, max: 1, requires: [], x: 0, y: 11, layer: "sing" },
-  { id: "inflation", name: "Inflation", desc: "All energy ×3", currency: "sing", baseCost: 1, growth: 4, max: 15, requires: ["singcore"], x: -2, y: 12, layer: "sing" },
-  { id: "hawking", name: "Hawking Radiation", desc: "Dark matter from Supernova ×1.5", currency: "sing", baseCost: 2, growth: 3, max: 15, requires: ["singcore"], x: -1, y: 12, layer: "sing" },
+  { id: "inflation", name: "Inflation", desc: "All energy ×2", currency: "sing", baseCost: 1, growth: 4, max: 15, requires: ["singcore"], x: -2, y: 12, layer: "sing" },
+  { id: "hawking", name: "Hawking Radiation", desc: "Dark matter from Supernova ×1.3", currency: "sing", baseCost: 2, growth: 3, max: 15, requires: ["singcore"], x: -1, y: 12, layer: "sing" },
   { id: "dilation", name: "Time Dilation", desc: "Research speed ×2", currency: "sing", baseCost: 2, growth: 3, max: 10, requires: ["singcore"], x: 0, y: 12, layer: "sing" },
-  { id: "spaghetti", name: "Tidal Forces", desc: "Fleet attack and hull ×2", currency: "sing", baseCost: 2, growth: 3, max: 15, requires: ["singcore"], x: 1, y: 12, layer: "sing" },
+  { id: "spaghetti", name: "Tidal Forces", desc: "Fleet attack and hull ×1.5", currency: "sing", baseCost: 2, growth: 3, max: 15, requires: ["singcore"], x: 1, y: 12, layer: "sing" },
   { id: "primordial", name: "Primordial", desc: "Research levels survive Supernova", currency: "sing", baseCost: 5, growth: 1, max: 1, requires: ["singcore"], x: 2, y: 12, layer: "sing" },
   { id: "wormhole", name: "Wormhole", desc: "Gear and sector progress survive Black Hole", currency: "sing", baseCost: 10, growth: 1, max: 1, requires: ["dilation"], x: 0, y: 13, layer: "sing" },
 ];

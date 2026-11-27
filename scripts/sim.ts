@@ -39,9 +39,17 @@ let novasThisLog = 0;
 for (let t = 0; t < HOURS * 3600; t += DT) {
   if (t < TAP_MIN * 60) for (let i = 0; i < TAPS * DT; i++) s = applyTap(s);
 
+  // beeline unlocks on the path to the next prestige layer, then
   // buy the upgrade that costs the smallest share of its currency, repeatedly
+  for (const id of ["remnant", "echo", "horizon"]) {
+    const n = NODES.find((x) => x.id === id)!;
+    if (!lv(s, id) && canBuy(s, n)) s = buy(s, id);
+  }
+  const saving = !lv(s, "horizon") && lv(s, "echo") > 0;
   for (let guard = 0; guard < 300; guard++) {
-    const options = NODES.filter((n) => !(PRESTIGE.has(n.id) && lv(s, n.id))).filter((n) => canBuy(s, n));
+    const options = NODES.filter((n) => !(PRESTIGE.has(n.id) && lv(s, n.id)))
+      .filter((n) => !(saving && n.currency === "dark"))
+      .filter((n) => canBuy(s, n));
     if (!options.length) break;
     options.sort((a, b) => cost(a, lv(s, a.id)) / (s[a.currency] + 1) - cost(b, lv(s, b.id)) / (s[b.currency] + 1));
     s = buy(s, options[0].id);
