@@ -90,10 +90,12 @@ export function ResearchPanel({ at, state, st, onAlloc }: {
 
 const SECTOR = 96;
 export const FLEET_W = 3 * SECTOR + 2 * 8 + 32 + 10;
-/** one icon per sector, in order */
-const ZONE_ICON = [
-  Mountain, Snowflake, Cloud, Skull, Satellite, CloudLightning, CircleDashed, Disc3,
-  Sparkles, Waves, Sparkle, Orbit, Flame, FlipHorizontal2, Sunset, Hourglass,
+/** one icon and color per sector, in order */
+const ZONE_ICON: [typeof Lock, string][] = [
+  [Mountain, "#d6a77a"], [Snowflake, "#a5f3fc"], [Cloud, "#c4b5fd"], [Skull, "#fca5a5"],
+  [Satellite, "#cbd5e1"], [CloudLightning, "#7dd3fc"], [CircleDashed, "#a78bfa"], [Disc3, "#e879f9"],
+  [Sparkles, "#fde68a"], [Waves, "#5eead4"], [Sparkle, "#f1f5f9"], [Orbit, "#fdba74"],
+  [Flame, "#fb923c"], [FlipHorizontal2, "#93c5fd"], [Sunset, "#fda4af"], [Hourglass, "#fcd34d"],
 ];
 
 function StatCell({ icon: Icon, color, value, label }: { icon: typeof Shield; color: string; value: string; label: string }) {
@@ -154,16 +156,16 @@ export function FleetPanel({ at, state, st, onZone }: {
           />
         </div>
 
-        {/* unlocked sectors plus the next one; scrolls past 5 rows */}
+        {/* unlocked sectors plus the next one; scrolls past 3 rows */}
         <div
           className="thin-scroll grid gap-2 overflow-x-hidden overflow-y-auto pr-1"
-          style={{ gridTemplateColumns: `repeat(3, ${SECTOR}px)`, maxHeight: 5 * SECTOR + 4 * 8 }}
+          style={{ gridTemplateColumns: `repeat(3, ${SECTOR}px)`, maxHeight: 3 * SECTOR + 2 * 8 }}
           data-no-pan
           data-scroll
         >
           {ZONES.slice(0, f.maxZone + 2).map((zone, i) => {
             const locked = i > f.maxZone;
-            const Icon = locked ? Lock : ZONE_ICON[i % ZONE_ICON.length];
+            const [Icon, color] = locked ? [Lock, undefined] : ZONE_ICON[i % ZONE_ICON.length];
             return (
               <button
                 key={zone.name}
@@ -173,13 +175,13 @@ export function FleetPanel({ at, state, st, onZone }: {
                 title={locked ? "Beat the previous sector" : `${zone.name}: ${zone.enemy}`}
                 className={cn(
                   "relative flex flex-col items-center justify-center gap-1.5 rounded-lg border bg-card px-1.5 text-center transition-colors enabled:hover:bg-muted",
-                  i === f.zone && "border-foreground bg-primary text-primary-foreground enabled:hover:bg-primary/90",
+                  i === f.zone && "border-foreground/70 bg-muted ring-2 ring-foreground/30",
                   locked && "border-dashed text-muted-foreground",
                 )}
                 style={{ width: SECTOR, height: SECTOR }}
               >
                 <span className="absolute top-1.5 left-2 font-mono text-[10px] opacity-60">{i + 1}</span>
-                <Icon className="size-7" strokeWidth={1.5} />
+                <Icon className="size-7" strokeWidth={1.5} style={{ color }} />
                 <span className="text-[11px] leading-tight font-medium">{locked ? "???" : zone.name}</span>
               </button>
             );
