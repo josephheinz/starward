@@ -16,6 +16,8 @@ import {
   AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { cn } from "@/lib/utils";
+import { Maximize, Minus, Plus } from "lucide-react";
+import { usePanZoom, type View } from "./usePanZoom";
 
 const COL = 118;
 const ROW = 96;
@@ -27,6 +29,24 @@ const pos = (n: NodeDef) => ({ left: (n.x + 4) * COL, top: (9.8 - n.y) * ROW });
 // one accent per currency, used sparingly
 const DOT: Record<Currency, string> = { sap: "bg-amber-400", leaves: "bg-emerald-400", seeds: "bg-violet-400" };
 const LINE: Record<Currency, string> = { sap: "#fbbf24", leaves: "#34d399", seeds: "#a78bfa" };
+
+// trunk near the bottom center at 100%
+const startView = (w: number, h: number): View => {
+  const t = pos(NODE_MAP.seedling);
+  return { s: 1, x: w / 2 - t.left, y: h - t.top - NODE };
+};
+
+// fit the given nodes in the viewport
+const fitView = (nodes: NodeDef[]) => (w: number, h: number): View => {
+  const ps = nodes.map(pos);
+  const pad = NODE;
+  const minX = Math.min(...ps.map((p) => p.left)) - pad;
+  const maxX = Math.max(...ps.map((p) => p.left)) + pad;
+  const minY = Math.min(...ps.map((p) => p.top)) - pad;
+  const maxY = Math.max(...ps.map((p) => p.top)) + pad;
+  const s = Math.min(1.5, w / (maxX - minX), h / (maxY - minY));
+  return { s, x: (w - (minX + maxX) * s) / 2, y: (h - (minY + maxY) * s) / 2 };
+};
 
 type Pop = { id: number; x: number; y: number; v: number };
 
@@ -59,12 +79,7 @@ export default function Game() {
     };
   }, []);
 
-  // start scrolled to the trunk
-  const treeRef = useCallback((el: HTMLDivElement | null) => {
-    if (!el) return;
-    el.scrollTop = el.scrollHeight;
-    el.scrollLeft = (el.scrollWidth - el.clientWidth) / 2;
-  }, []);
+  const { ref: canvasRef, view, zoom, reset } = usePanZoom(startView);
 
   const onTap = useCallback((e: React.MouseEvent) => {
     const s = stateRef.current;
@@ -160,8 +175,18 @@ export default function Game() {
         </div>
       </aside>
 
-      <div ref={treeRef} className="tree-bg relative flex-1 overflow-auto">
-        <div className="relative mx-auto" style={{ width: WIDTH, height: HEIGHT }}>
+      <div
+        ref={canvasRef}
+        className="tree-bg relative flex-1 cursor-grab touch-none overflow-hidden select-none"
+        style={{
+          backgroundSize: `${24 * view.s}px ${24 * view.s}px`,
+          backgroundPosition: `${view.x}px ${view.y}px`,
+        }}
+      >
+        <div
+          className="absolute top-0 left-0 origin-top-left"
+          style={{ width: WIDTH, height: HEIGHT, transform: `translate(${view.x}px, ${view.y}px) scale(${view.s})` }}
+        >
           <svg className="absolute inset-0" width={WIDTH} height={HEIGHT}>
             {visible.flatMap((n) =>
               n.requires
@@ -215,6 +240,19 @@ export default function Game() {
               </button>
             );
           })}
+        </div>
+
+        <div className="absolute right-4 bottom-4 flex items-center gap-1 rounded-lg border bg-popover p-1 shadow-sm" data-no-pan>
+          <Button variant="ghost" size="icon-sm" aria-label="Zoom out" onClick={() => zoom(1 / 1.25)}>
+            <Minus />
+          </Button>
+          <span className="w-11 text-center font-mono text-xs text-muted-foreground">{Math.round(view.s * 100)}%</span>
+          <Button variant="ghost" size="icon-sm" aria-label="Zoom in" onClick={() => zoom(1.25)}>
+            <Plus />
+          </Button>
+          <Button variant="ghost" size="icon-sm" aria-label="Fit tree" onClick={() => reset(fitView(visible))}>
+            <Maximize />
+          </Button>
         </div>
       </div>
 
