@@ -85,6 +85,7 @@ const DEFS: Def[] = [
   { id: "dilation", name: "Time Dilation", desc: "Research speed ×2", currency: "sing", baseCost: 2, growth: 3, max: 10, requires: ["singcore"], x: 0, y: 12, layer: "sing" },
   { id: "spaghetti", name: "Tidal Forces", desc: "Fleet attack and hull ×1.5", currency: "sing", baseCost: 2, growth: 3, max: 15, requires: ["singcore"], x: 1, y: 12, layer: "sing" },
   { id: "primordial", name: "Primordial", desc: "Research levels survive Supernova", currency: "sing", baseCost: 5, growth: 1, max: 1, requires: ["singcore"], x: 2, y: 12, layer: "sing" },
+  { id: "stellarforge", name: "Stellar Forge", desc: "Gear level cap +2", currency: "sing", baseCost: 3, growth: 3, max: 5, requires: ["spaghetti"], x: 1, y: 13, layer: "sing" },
   { id: "wormhole", name: "Wormhole", desc: "Gear and sector progress survive Black Hole", currency: "sing", baseCost: 10, growth: 1, max: 1, requires: ["dilation"], x: 0, y: 13, layer: "sing" },
 ];
 

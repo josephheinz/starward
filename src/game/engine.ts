@@ -1,7 +1,7 @@
 import { NODES, NODE_MAP, type NodeDef } from "./nodes";
 import {
   ITEM_MAP, KILLS_TO_ADVANCE, LABS, RESPAWN_S, SHIP_MAP, ZONES,
-  MAX_ITEM_LEVEL, itemKey, keyValue, parseKey,
+  BASE_ITEM_CAP, ITEM_CAP_PER_FORGE, itemKey, keyValue, parseKey,
 } from "./content";
 
 /** pacing knobs, checked with scripts/sim.ts */
@@ -413,20 +413,22 @@ function fillSlot(s: GameState, key: string): GameState {
 
 // ---------- forge ----------
 
-export const canForge = (s: GameState, key: string) => (s.inv[key] ?? 0) >= 2 && parseKey(key).level < MAX_ITEM_LEVEL;
+export const itemCap = (s: GameState) => BASE_ITEM_CAP + ITEM_CAP_PER_FORGE * lv(s, "stellarforge");
+
+export const canForge = (s: GameState, key: string) => (s.inv[key] ?? 0) >= 2 && parseKey(key).level < itemCap(s);
 
 /** combine two of a stack into one a level higher, up to `times` */
 export function forge(s: GameState, key: string, times = 1): GameState {
   const { id, level } = parseKey(key);
   const n = Math.min(times, Math.floor((s.inv[key] ?? 0) / 2));
-  if (n < 1 || level >= MAX_ITEM_LEVEL) return s;
+  if (n < 1 || level >= itemCap(s)) return s;
   return { ...s, inv: addInv(addInv(s.inv, key, -2 * n), itemKey(id, level + 1), n) };
 }
 
 /** forge every pair in storage, cascading upward */
 export function forgeAll(s: GameState): GameState {
   let next = s;
-  for (let level = 1; level < MAX_ITEM_LEVEL; level++) {
+  for (let level = 1; level < itemCap(s); level++) {
     for (const key of Object.keys(next.inv)) if (parseKey(key).level === level) next = forge(next, key, Infinity);
   }
   return next;
@@ -453,7 +455,7 @@ export function load(): GameState {
       inv = {};
       for (const [id, copies] of Object.entries(p.items)) {
         if (!ITEM_MAP[id]) continue;
-        const level = Math.min(MAX_ITEM_LEVEL, Math.floor((1 + Math.sqrt(8 * copies - 7)) / 2));
+        const level = Math.min(15, Math.floor((1 + Math.sqrt(8 * copies - 7)) / 2));
         inv[itemKey(id, level)] = (inv[itemKey(id, level)] ?? 0) + 1;
       }
       equipped = [];

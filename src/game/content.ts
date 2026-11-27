@@ -60,7 +60,9 @@ export const ITEMS: ItemDef[] = [
 ];
 
 export const ITEM_MAP: Record<string, ItemDef> = Object.fromEntries(ITEMS.map((i) => [i.id, i]));
-export const MAX_ITEM_LEVEL = 15;
+/** item level cap before Stellar Forge; each Stellar Forge level adds 2 */
+export const BASE_ITEM_CAP = 5;
+export const ITEM_CAP_PER_FORGE = 2;
 
 /** stat at a level: base at 1, ×1.5 per level (each level costs two of the one below) */
 export const itemValue = (def: ItemDef, level: number) => def.base * 1.5 ** (level - 1);

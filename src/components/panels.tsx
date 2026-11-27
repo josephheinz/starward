@@ -8,10 +8,10 @@ import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle }
 import { Progress } from "@/components/ui/progress";
 import { cn } from "@/lib/utils";
 import {
-  ITEM_MAP, KILLS_TO_ADVANCE, LABS, MAX_ITEM_LEVEL, SHIPS, SHIP_MAP, ZONES, itemKey, itemValue, parseKey,
+  ITEM_MAP, KILLS_TO_ADVANCE, LABS, SHIPS, SHIP_MAP, ZONES, itemKey, itemValue, parseKey,
   type ItemDef, type Slot,
 } from "@/game/content";
-import { canForge, fmt, labMult, labUnlocked, shipUnlocked, type GameState, type stats } from "@/game/engine";
+import { canForge, fmt, itemCap, labMult, labUnlocked, shipUnlocked, type GameState, type stats } from "@/game/engine";
 
 type Stats = ReturnType<typeof stats>;
 type At = { left: number; top: number };
@@ -352,13 +352,14 @@ export function ForgePanel({ at, state, onForge, onForgeAll }: {
   const { id, level } = picked ? parseKey(picked) : { id: "", level: 0 };
   const ready = picked ? canForge(state, picked) : false;
   const anyPairs = Object.keys(state.inv).some((k) => canForge(state, k));
+  const cap = itemCap(state);
   return (
     <Panel at={at} className="w-auto">
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
           <Hammer className="size-4" /> Forge
         </CardTitle>
-        <CardDescription>Two of the same item and level make one a level higher.</CardDescription>
+        <CardDescription>Two of the same item and level make one a level higher. Level cap {cap}.</CardDescription>
       </CardHeader>
       <CardContent className="space-y-3" data-no-pan>
         <div
@@ -383,7 +384,7 @@ export function ForgePanel({ at, state, onForge, onForgeAll }: {
             ),
           )}
           <ArrowRight className="size-4 text-muted-foreground" />
-          {picked && level < MAX_ITEM_LEVEL ? (
+          {picked && level < cap ? (
             <ItemSquare itemKey={itemKey(id, level + 1)} draggable={false} ghost={!ready} />
           ) : (
             <EmptySquare icon={Hammer} label="Result" />
@@ -392,8 +393,8 @@ export function ForgePanel({ at, state, onForge, onForgeAll }: {
         <p className="text-xs text-muted-foreground">
           {!picked
             ? "Drag a stored item here."
-            : level >= MAX_ITEM_LEVEL
-              ? `${ITEM_MAP[id].name} is at max level.`
+            : level >= cap
+              ? `${ITEM_MAP[id].name} is at the level cap (${cap}). Stellar Forge raises it.`
               : count >= 2
                 ? `${count} × ${ITEM_MAP[id].name} Lv ${level} → up to ${Math.floor(count / 2)} at Lv ${level + 1}`
                 : `Need 2 × ${ITEM_MAP[id].name} Lv ${level} (have ${count}).`}
