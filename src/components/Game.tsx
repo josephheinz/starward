@@ -5,7 +5,7 @@ import { Maximize, Minus, Plus, RotateCcw } from "lucide-react";
 import { CURRENCY_NAME, NODES, NODE_MAP, type Currency, type NodeDef } from "@/game/nodes";
 import {
   BAL, allocate, applyTap, autoEquip, blackHole, devMaxAll, forge, forgeAll, buy, canBuy, cost, darkGain, equip, fmt, isHinted, isUnlocked, load, lv,
-  newGame, save, setShip, setZone, singGain, unequip, stats, supernova, tick, wipe, type GameState,
+  newGame, save, setShip, setZone, entropyGain, unequip, stats, supernova, tick, wipe, type GameState,
 } from "@/game/engine";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -31,7 +31,7 @@ const pos = (n: { x: number; y: number }): Pt => ({ left: (n.x + 6) * COL, top: 
 const CORE_POS = pos({ x: 0, y: -0.2 });
 const MATTER_POS = pos({ x: 4, y: 2 });
 const DARK_POS = pos({ x: -2, y: 6 });
-const SING_POS = pos({ x: -2, y: 10 });
+const ENTROPY_POS = pos({ x: -2, y: 10 });
 // side panels sit just outside the outermost columns, level with the node that unlocks them
 const RESEARCH_AT: Pt = { left: pos({ x: -4.7, y: 0 }).left - 300, top: pos({ x: 0, y: 2 }).top - 140 };
 const FLEET_AT: Pt = { left: pos({ x: 5.7, y: 0 }).left, top: pos({ x: 0, y: 4 }).top - 150 };
@@ -39,13 +39,13 @@ const FLEET_AT: Pt = { left: pos({ x: 5.7, y: 0 }).left, top: pos({ x: 0, y: 4 }
 const FLEET_STACK_W = PANEL_W * 2 + 24;
 
 // one accent per currency, used sparingly
-const DOT: Record<Currency, string> = { energy: "bg-amber-300", matter: "bg-sky-400", dark: "bg-violet-400", sing: "bg-rose-400" };
-const LINE: Record<Currency, string> = { energy: "#fcd34d", matter: "#38bdf8", dark: "#a78bfa", sing: "#fb7185" };
+const DOT: Record<Currency, string> = { energy: "bg-amber-300", matter: "bg-sky-400", dark: "bg-violet-400", entropy: "bg-rose-400" };
+const LINE: Record<Currency, string> = { energy: "#fcd34d", matter: "#38bdf8", dark: "#a78bfa", entropy: "#fb7185" };
 const RING: Record<Currency, string> = {
   energy: "border-amber-300/60 shadow-[0_0_40px_-8px] shadow-amber-300/50",
   matter: "border-sky-400/60 shadow-[0_0_32px_-8px] shadow-sky-400/50",
   dark: "border-violet-400/60 shadow-[0_0_32px_-8px] shadow-violet-400/50",
-  sing: "border-rose-400/60 shadow-[0_0_32px_-8px] shadow-rose-400/50",
+  entropy: "border-rose-400/60 shadow-[0_0_32px_-8px] shadow-rose-400/50",
 };
 
 // core near the bottom center at 100%
@@ -137,25 +137,25 @@ export default function Game() {
 
   const st = stats(state);
   const dark = darkGain(state);
-  const sing = singGain(state);
+  const entropy = entropyGain(state);
   const visible = NODES.filter((n) => isUnlocked(state, n) || isHinted(state, n));
   const novaReady = lv(state, "collapse") > 0;
   const holeReady = lv(state, "horizon") > 0;
   const hasMatter = lv(state, "accretion") > 0;
   const hasDark = novaReady || state.darkTotal > 0;
-  const hasSing = holeReady || state.singTotal > 0;
+  const hasEntropy = holeReady || state.entropyTotal > 0;
 
   // once bought, these nodes become their prestige button
   const PRESTIGE: Record<string, { label: string; gain: number; currency: Currency; need: string; resets: string; run: (s: GameState) => GameState }> = {
     collapse: {
       label: "Supernova", gain: dark, currency: "dark", run: supernova,
       need: `Needs ${fmt(BAL.darkBase)} energy earned this run.`,
-      resets: "Energy, matter, research and normal upgrades reset. Dark matter, dark and singularity upgrades, gear and sectors stay.",
+      resets: "Energy, matter, research and normal upgrades reset. Dark matter, dark and entropy upgrades, gear and sectors stay.",
     },
     horizon: {
-      label: "Black Hole", gain: sing, currency: "sing", run: blackHole,
-      need: `Needs ${fmt(BAL.singBase)} dark matter earned this cycle.`,
-      resets: "Everything a Supernova resets, plus dark matter and dark upgrades. Singularity upgrades stay; gear and sectors stay only with Wormhole.",
+      label: "Black Hole", gain: entropy, currency: "entropy", run: blackHole,
+      need: `Needs ${fmt(BAL.entropyBase)} dark matter earned this cycle.`,
+      resets: "Everything a Supernova resets, plus dark matter and dark upgrades. Entropy upgrades stay; gear and sectors stay only with Wormhole.",
     },
   };
   const prestigeOf = (n: NodeDef) => (lv(state, n.id) > 0 ? PRESTIGE[n.id] : undefined);
@@ -173,7 +173,7 @@ export default function Game() {
   };
 
   const fitPoints = [
-    ...visible.map(pos), CORE_POS, MATTER_POS, ...(hasDark ? [DARK_POS] : []), ...(hasSing ? [SING_POS] : []),
+    ...visible.map(pos), CORE_POS, MATTER_POS, ...(hasDark ? [DARK_POS] : []), ...(hasEntropy ? [ENTROPY_POS] : []),
     ...(hasLab ? [RESEARCH_AT, { left: RESEARCH_AT.left + PANEL_W, top: RESEARCH_AT.top + 420 }] : []),
     ...(hasFleet ? [FLEET_AT, { left: FLEET_AT.left + FLEET_STACK_W, top: FLEET_AT.top + 1000 }] : []),
   ];
@@ -198,8 +198,8 @@ export default function Game() {
           {hasMatter && link(straight(pos(NODE_MAP.accretion), MATTER_POS), "matter")}
           {novaReady && link(straight(pos(NODE_MAP.collapse), DARK_POS), "dark")}
           {state.darkTotal > 0 && link(straight(pos(NODE_MAP.collapse), pos(NODE_MAP.remnant)), "dark")}
-          {holeReady && link(straight(pos(NODE_MAP.horizon), SING_POS), "sing")}
-          {state.singTotal > 0 && link(straight(pos(NODE_MAP.horizon), pos(NODE_MAP.singcore)), "sing")}
+          {holeReady && link(straight(pos(NODE_MAP.horizon), ENTROPY_POS), "entropy")}
+          {state.entropyTotal > 0 && link(straight(pos(NODE_MAP.horizon), pos(NODE_MAP.secondlaw)), "entropy")}
           {hasLab && link(straight(pos(NODE_MAP.lab), { left: RESEARCH_AT.left + PANEL_W, top: pos(NODE_MAP.lab).top }), "energy", 2)}
           {hasFleet && link(straight(pos(NODE_MAP.hangar), { left: FLEET_AT.left, top: pos(NODE_MAP.hangar).top }), "matter", 2)}
           {visible.flatMap((n) =>
@@ -237,9 +237,9 @@ export default function Game() {
             {dark > 0 && <span className="text-[10px] text-muted-foreground">nova +{fmt(dark)}</span>}
           </Resource>
         )}
-        {hasSing && (
-          <Resource at={SING_POS} size={RES} currency="sing" value={state.sing}>
-            {sing > 0 && <span className="text-[10px] text-muted-foreground">hole +{fmt(sing)}</span>}
+        {hasEntropy && (
+          <Resource at={ENTROPY_POS} size={RES} currency="entropy" value={state.entropy}>
+            {entropy > 0 && <span className="text-[10px] text-muted-foreground">hole +{fmt(entropy)}</span>}
           </Resource>
         )}
 

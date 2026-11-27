@@ -12,9 +12,9 @@ export const BAL = {
   /** dark gain = (runEnergy / darkBase)^darkExp */
   darkBase: 3e6,
   darkExp: 0.4,
-  /** singularity gain = (darkTotal / singBase)^singExp */
-  singBase: 10,
-  singExp: 0.3,
+  /** entropy gain = (darkTotal / entropyBase)^entropyExp */
+  entropyBase: 10,
+  entropyExp: 0.3,
   labGrowth: 1.12,
   offlineCapS: 8 * 3600,
 };
@@ -37,9 +37,9 @@ export type GameState = {
   /** dark matter: earned on Supernova, reset on Black Hole */
   dark: number;
   darkTotal: number;
-  /** singularities: earned on Black Hole, never reset */
-  sing: number;
-  singTotal: number;
+  /** entropy: earned on Black Hole, never reset */
+  entropy: number;
+  entropyTotal: number;
   runEnergy: number;
   levels: Record<string, number>;
   supernovas: number;
@@ -66,7 +66,7 @@ const newFleet = (): Fleet => ({ zone: 0, maxZone: 0, kills: ZONES.map(() => 0),
 
 export function newGame(): GameState {
   return {
-    energy: 0, matter: 0, dark: 0, darkTotal: 0, sing: 0, singTotal: 0, runEnergy: 0,
+    energy: 0, matter: 0, dark: 0, darkTotal: 0, entropy: 0, entropyTotal: 0, runEnergy: 0,
     levels: {}, supernovas: 0, blackHoles: 0,
     labs: newLabs(), fleet: newFleet(), inv: {}, ship: "skiff", equipped: emptySlots("skiff"), lastDrop: null, lastTick: Date.now(),
   };
@@ -124,15 +124,15 @@ export function stats(s: GameState) {
 export const cost = (n: NodeDef, level: number) => Math.ceil(n.baseCost * n.growth ** level);
 
 export function isUnlocked(s: GameState, n: NodeDef) {
-  if (n.id === "remnant") return s.darkTotal > 0 || lv(s, "singcore") > 0;
-  if (n.id === "singcore") return s.singTotal > 0;
+  if (n.id === "remnant") return s.darkTotal > 0 || lv(s, "secondlaw") > 0;
+  if (n.id === "secondlaw") return s.entropyTotal > 0;
   return n.requires.every((r) => lv(s, r) > 0);
 }
 
 /** some, but not all, prerequisites met: show as a hint */
 export function isHinted(s: GameState, n: NodeDef) {
   if (n.id === "remnant") return lv(s, "collapse") > 0;
-  if (n.id === "singcore") return lv(s, "horizon") > 0;
+  if (n.id === "secondlaw") return lv(s, "horizon") > 0;
   return n.requires.some((r) => lv(s, r) > 0);
 }
 
@@ -151,10 +151,10 @@ export function buy(s: GameState, id: string, maxTimes = 1): GameState {
   return withStarters(next);
 }
 
-/** starter nodes granted by Remnant and Singularity */
+/** starter nodes granted by Remnant and Second Law */
 function withStarters(s: GameState): GameState {
   const levels = { ...s.levels };
-  if (levels.singcore && !levels.remnant) levels.remnant = 1;
+  if (levels.secondlaw && !levels.remnant) levels.remnant = 1;
   if (levels.remnant) {
     levels.ignition ||= 1;
     levels.accretion ||= 1;
@@ -295,7 +295,7 @@ const keepLayers = (s: GameState, layers: string[]) => {
   return kept;
 };
 
-/** resets the run; keeps dark and singularity layers, gear and sector progress */
+/** resets the run; keeps dark and entropy layers, gear and sector progress */
 export function supernova(s: GameState): GameState {
   const gain = darkGain(s);
   if (gain < 1) return s;
@@ -304,11 +304,11 @@ export function supernova(s: GameState): GameState {
     ...newGame(),
     dark: s.dark + gain,
     darkTotal: s.darkTotal + gain,
-    sing: s.sing,
-    singTotal: s.singTotal,
+    entropy: s.entropy,
+    entropyTotal: s.entropyTotal,
     supernovas: s.supernovas + 1,
     blackHoles: s.blackHoles,
-    levels: keepLayers(s, ["dark", "sing"]),
+    levels: keepLayers(s, ["dark", "entropy"]),
     labs: keepLabs ? s.labs : newLabs(),
     inv: s.inv,
     ship: s.ship,
@@ -317,26 +317,26 @@ export function supernova(s: GameState): GameState {
   });
 }
 
-export function singGain(s: GameState) {
+export function entropyGain(s: GameState) {
   if (!lv(s, "horizon")) return 0;
-  return Math.floor((s.darkTotal / BAL.singBase) ** BAL.singExp);
+  return Math.floor((s.darkTotal / BAL.entropyBase) ** BAL.entropyExp);
 }
 
-/** resets dark matter too; keeps singularity layer, plus gear and sectors with Wormhole */
+/** resets dark matter too; keeps entropy layer, plus gear and sectors with Wormhole */
 export function blackHole(s: GameState): GameState {
-  const gain = singGain(s);
+  const gain = entropyGain(s);
   if (gain < 1) return s;
   const wormhole = lv(s, "wormhole") > 0;
   const fresh = newGame();
   return withStarters({
     ...fresh,
-    dark: lv(s, "singcore") ? 10 : 0,
-    darkTotal: lv(s, "singcore") ? 10 : 0,
-    sing: s.sing + gain,
-    singTotal: s.singTotal + gain,
+    dark: lv(s, "secondlaw") ? 10 : 0,
+    darkTotal: lv(s, "secondlaw") ? 10 : 0,
+    entropy: s.entropy + gain,
+    entropyTotal: s.entropyTotal + gain,
     supernovas: s.supernovas,
     blackHoles: s.blackHoles + 1,
-    levels: keepLayers(s, ["sing"]),
+    levels: keepLayers(s, ["entropy"]),
     labs: lv(s, "primordial") ? s.labs : fresh.labs,
     inv: wormhole ? s.inv : {},
     ship: wormhole ? s.ship : "skiff",
@@ -440,12 +440,28 @@ export function save(s: GameState) {
   localStorage.setItem(SAVE_KEY, JSON.stringify({ ...s, lastTick: Date.now() }));
 }
 
+/** saves from before singularities were renamed to entropy */
+function migrateNames(raw: Record<string, unknown>) {
+  if ("sing" in raw) {
+    raw.entropy = raw.sing;
+    raw.entropyTotal = raw.singTotal;
+    delete raw.sing;
+    delete raw.singTotal;
+  }
+  const levels = raw.levels as Record<string, number> | undefined;
+  if (levels?.singcore) {
+    levels.secondlaw = levels.singcore;
+    delete levels.singcore;
+  }
+  return raw;
+}
+
 export function load(): GameState {
   try {
     const raw = localStorage.getItem(SAVE_KEY);
     if (!raw) return newGame();
     const base = newGame();
-    const parsed = JSON.parse(raw) as Partial<GameState>;
+    const parsed = migrateNames(JSON.parse(raw)) as Partial<GameState>;
     const ship = parsed.ship && SHIP_MAP[parsed.ship] ? parsed.ship : "skiff";
     const p = parsed as Partial<GameState> & { items?: Record<string, number> };
     let inv = p.inv ?? {};
@@ -508,7 +524,7 @@ export function devMaxAll(s: GameState): GameState {
     ...s,
     levels,
     labs,
-    energy: 1e30, matter: 1e25, dark: 1e12, darkTotal: 1e12, sing: 1e6, singTotal: 1e6, runEnergy: 1e30,
+    energy: 1e30, matter: 1e25, dark: 1e12, darkTotal: 1e12, entropy: 1e6, entropyTotal: 1e6, runEnergy: 1e30,
     fleet: { ...s.fleet, zone: lastZone, maxZone: lastZone, kills: ZONES.map(() => 10), enemyHp: ZONES[lastZone].hp, hull: -1, downFor: 0 },
     inv,
     ship: "dreadnought",

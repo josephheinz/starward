@@ -1,14 +1,14 @@
-export type Currency = "energy" | "matter" | "dark" | "sing";
+export type Currency = "energy" | "matter" | "dark" | "entropy";
 
 export const CURRENCY_NAME: Record<Currency, string> = {
   energy: "energy",
   matter: "matter",
   dark: "dark matter",
-  sing: "singularities",
+  entropy: "entropy",
 };
 
-/** which prestige layer survives a node: run nodes reset on Supernova, dark on Black Hole, sing never */
-export type Layer = "run" | "dark" | "sing";
+/** which prestige layer survives a node: run nodes reset on Supernova, dark on Black Hole, entropy never */
+export type Layer = "run" | "dark" | "entropy";
 
 export type NodeDef = {
   id: string;
@@ -76,17 +76,17 @@ const DEFS: Def[] = [
   { id: "armada", name: "Dark Armada", desc: "Fleet attack and hull ×1.4", currency: "dark", baseCost: 25, growth: 5, max: 30, requires: ["autopilot"], x: 3, y: 9, layer: "dark" },
 
   // black hole
-  { id: "horizon", name: "Event Horizon", desc: "Unlocks Black Hole: reset dark matter for singularities", currency: "dark", baseCost: 15, growth: 1, max: 1, requires: ["echo"], x: 0, y: 10, layer: "dark" },
+  { id: "horizon", name: "Event Horizon", desc: "Unlocks Black Hole: reset dark matter for entropy", currency: "dark", baseCost: 15, growth: 1, max: 1, requires: ["echo"], x: 0, y: 10, layer: "dark" },
 
-  // singularities (never reset)
-  { id: "singcore", name: "Singularity", desc: "Start each cycle with Remnant and 10 dark matter", currency: "sing", baseCost: 1, growth: 1, max: 1, requires: [], x: 0, y: 11, layer: "sing" },
-  { id: "inflation", name: "Inflation", desc: "All energy ×2", currency: "sing", baseCost: 1, growth: 4, max: 15, requires: ["singcore"], x: -2, y: 12, layer: "sing" },
-  { id: "hawking", name: "Hawking Radiation", desc: "Dark matter from Supernova ×1.3", currency: "sing", baseCost: 2, growth: 3, max: 15, requires: ["singcore"], x: -1, y: 12, layer: "sing" },
-  { id: "dilation", name: "Time Dilation", desc: "Research speed ×2", currency: "sing", baseCost: 2, growth: 3, max: 10, requires: ["singcore"], x: 0, y: 12, layer: "sing" },
-  { id: "spaghetti", name: "Tidal Forces", desc: "Fleet attack and hull ×1.5", currency: "sing", baseCost: 2, growth: 3, max: 15, requires: ["singcore"], x: 1, y: 12, layer: "sing" },
-  { id: "primordial", name: "Primordial", desc: "Research levels survive Supernova", currency: "sing", baseCost: 5, growth: 1, max: 1, requires: ["singcore"], x: 2, y: 12, layer: "sing" },
-  { id: "stellarforge", name: "Stellar Forge", desc: "Gear level cap +2", currency: "sing", baseCost: 3, growth: 3, max: 5, requires: ["spaghetti"], x: 1, y: 13, layer: "sing" },
-  { id: "wormhole", name: "Wormhole", desc: "Gear and sector progress survive Black Hole", currency: "sing", baseCost: 10, growth: 1, max: 1, requires: ["dilation"], x: 0, y: 13, layer: "sing" },
+  // entropy (never reset)
+  { id: "secondlaw", name: "Second Law", desc: "Start each cycle with Remnant and 10 dark matter", currency: "entropy", baseCost: 1, growth: 1, max: 1, requires: [], x: 0, y: 11, layer: "entropy" },
+  { id: "inflation", name: "Inflation", desc: "All energy ×2", currency: "entropy", baseCost: 1, growth: 4, max: 15, requires: ["secondlaw"], x: -2, y: 12, layer: "entropy" },
+  { id: "hawking", name: "Hawking Radiation", desc: "Dark matter from Supernova ×1.3", currency: "entropy", baseCost: 2, growth: 3, max: 15, requires: ["secondlaw"], x: -1, y: 12, layer: "entropy" },
+  { id: "dilation", name: "Time Dilation", desc: "Research speed ×2", currency: "entropy", baseCost: 2, growth: 3, max: 10, requires: ["secondlaw"], x: 0, y: 12, layer: "entropy" },
+  { id: "spaghetti", name: "Tidal Forces", desc: "Fleet attack and hull ×1.5", currency: "entropy", baseCost: 2, growth: 3, max: 15, requires: ["secondlaw"], x: 1, y: 12, layer: "entropy" },
+  { id: "primordial", name: "Primordial", desc: "Research levels survive Supernova", currency: "entropy", baseCost: 5, growth: 1, max: 1, requires: ["secondlaw"], x: 2, y: 12, layer: "entropy" },
+  { id: "stellarforge", name: "Stellar Forge", desc: "Gear level cap +2", currency: "entropy", baseCost: 3, growth: 3, max: 5, requires: ["spaghetti"], x: 1, y: 13, layer: "entropy" },
+  { id: "wormhole", name: "Wormhole", desc: "Gear and sector progress survive Black Hole", currency: "entropy", baseCost: 10, growth: 1, max: 1, requires: ["dilation"], x: 0, y: 13, layer: "entropy" },
 ];
 
 export const NODES: NodeDef[] = DEFS.map((d) => ({ layer: "run", ...d }));

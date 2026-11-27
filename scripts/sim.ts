@@ -4,7 +4,7 @@ import { NODES } from "../src/game/nodes";
 import { LABS, SHIPS, ZONES } from "../src/game/content";
 import {
   allocate, applyTap, autoEquip, blackHole, forgeAll, buy, canBuy, cost, darkGain, labUnlocked, lv, newGame, setShip, setZone, shipUnlocked,
-  singGain, stats, supernova, tick, type GameState,
+  entropyGain, stats, supernova, tick, type GameState,
 } from "../src/game/engine";
 
 const HOURS = Number(process.argv[2] ?? 24);
@@ -79,9 +79,9 @@ for (let t = 0; t < HOURS * 3600; t += DT) {
   }
 
   // prestige when it would at least grow the layer's total by half
-  const sg = singGain(s);
-  if (sg >= 1 && sg >= 0.5 * s.singTotal) {
-    mark(t, `bh${s.blackHoles + 1}`, `BLACK HOLE #${s.blackHoles + 1}: +${sg} sing (total ${s.singTotal + sg})`);
+  const sg = entropyGain(s);
+  if (sg >= 1 && sg >= 0.5 * s.entropyTotal) {
+    mark(t, `bh${s.blackHoles + 1}`, `BLACK HOLE #${s.blackHoles + 1}: +${sg} entropy (total ${s.entropyTotal + sg})`);
     s = blackHole(s);
   }
   const dg = darkGain(s);
@@ -99,14 +99,14 @@ for (let t = 0; t < HOURS * 3600; t += DT) {
   if (lv(s, "observatory")) mark(t, "observatory", "observatory");
   if (lv(s, "horizon")) mark(t, "horizon", "event horizon bought");
   for (let i = 1; i < ZONES.length; i++) if (s.fleet.maxZone >= i) mark(t, `zone${i}`, `sector ${i + 1} unlocked`);
-  for (const layer of ["run", "dark", "sing"] as const) {
+  for (const layer of ["run", "dark", "entropy"] as const) {
     const ns = NODES.filter((n) => n.layer === layer);
     if (ns.every((n) => lv(s, n.id) >= n.max)) mark(t, `max-${layer}`, `all ${layer} nodes maxed`);
   }
   if (t % 3600 === 0 && t > 0) {
     const maxed = NODES.filter((n) => lv(s, n.id) >= n.max).length;
     console.log(
-      `${fmtT(t).padStart(7)}  · e/s ${stats(s).energyPerSec.toExponential(1)}  dark ${s.darkTotal}  sing ${s.singTotal}  ` +
+      `${fmtT(t).padStart(7)}  · e/s ${stats(s).energyPerSec.toExponential(1)}  dark ${s.darkTotal}  entropy ${s.entropyTotal}  ` +
         `zone ${s.fleet.maxZone + 1}  novas +${novasThisLog}  maxed ${maxed}/${NODES.length}`,
     );
     novasThisLog = 0;
