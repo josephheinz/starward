@@ -8,7 +8,7 @@ import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle }
 import { Progress } from "@/components/ui/progress";
 import { cn } from "@/lib/utils";
 import {
-  ITEM_MAP, ITEM_TIER, KILLS_TO_ADVANCE, LABS, SHIPS, SHIP_MAP, ZONES, itemLevel, itemValue, type ItemDef, type Slot,
+  ITEM_MAP, KILLS_TO_ADVANCE, LABS, SHIPS, SHIP_MAP, ZONES, itemLevel, itemValue, type ItemDef, type Slot,
 } from "@/game/content";
 import { fmt, labMult, labUnlocked, shipUnlocked, type GameState, type stats } from "@/game/engine";
 
@@ -149,9 +149,10 @@ const statText = (def: ItemDef, level: number) => {
 };
 
 const SLOT_ICON: Record<Slot, typeof Crosshair> = { weapon: Crosshair, hull: Shield, engine: Flame, scanner: Radar };
-/** rarity by the sector band that drops the item */
-const TIER = [
+/** border color by item level; 5 and up share the top color */
+const LEVEL_BORDER = [
   "border-zinc-500 text-zinc-300",
+  "border-emerald-400 text-emerald-300",
   "border-sky-400 text-sky-300",
   "border-violet-400 text-violet-300",
   "border-amber-300 text-amber-200",
@@ -159,12 +160,12 @@ const TIER = [
 const SQ = 44;
 const DRAG_TYPE = "application/x-starward-item";
 
-/** each stat gets its own corner and color; level sits in the opposite corner */
-const STAT_BADGE: Record<ItemDef["stat"], { corner: string; opposite: string; color: string }> = {
-  attack: { corner: "-top-1.5 -right-1.5", opposite: "bottom-0.5 left-1", color: "bg-rose-500 text-white" },
-  hull: { corner: "-bottom-1.5 -right-1.5", opposite: "top-0.5 left-1", color: "bg-sky-500 text-white" },
-  energy: { corner: "-top-1.5 -left-1.5", opposite: "bottom-0.5 right-1", color: "bg-amber-400 text-black" },
-  matter: { corner: "-bottom-1.5 -left-1.5", opposite: "top-0.5 right-1", color: "bg-emerald-500 text-white" },
+/** each stat gets its own corner and color */
+const STAT_BADGE: Record<ItemDef["stat"], { corner: string; color: string }> = {
+  attack: { corner: "-top-1.5 -right-1.5", color: "bg-rose-500 text-white" },
+  hull: { corner: "-bottom-1.5 -right-1.5", color: "bg-sky-500 text-white" },
+  energy: { corner: "-top-1.5 -left-1.5", color: "bg-amber-400 text-black" },
+  matter: { corner: "-bottom-1.5 -left-1.5", color: "bg-emerald-500 text-white" },
 };
 
 function ItemSquare({ id, level, onClick, draggable, className }: {
@@ -190,13 +191,12 @@ function ItemSquare({ id, level, onClick, draggable, className }: {
       }}
       className={cn(
         "relative flex shrink-0 items-center justify-center rounded-md border-2 bg-card transition-colors hover:bg-muted",
-        TIER[ITEM_TIER[id]] ?? TIER[0],
+        LEVEL_BORDER[Math.min(level, LEVEL_BORDER.length) - 1],
         className,
       )}
       style={{ width: SQ, height: SQ }}
     >
       <Icon className="size-6" strokeWidth={1.75} />
-      <span className={cn("absolute font-mono text-[8px] leading-none text-muted-foreground", badge.opposite)}>{level}</span>
       <span
         className={cn(
           "absolute z-10 flex h-4 min-w-4 items-center justify-center rounded-full px-1 font-mono text-[8px] leading-none font-semibold shadow-sm",

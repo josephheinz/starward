@@ -182,7 +182,3 @@ export const SHIPS: ShipDef[] = [
 
 export const SHIP_MAP: Record<string, ShipDef> = Object.fromEntries(SHIPS.map((s) => [s.id, s]));
 
-/** first sector (index) that drops each item; used for rarity tint */
-export const ITEM_TIER: Record<string, number> = Object.fromEntries(
-  ITEMS.map((it) => [it.id, Math.floor(ZONES.findIndex((z) => z.drops.includes(it.id)) / 4)]),
-);
