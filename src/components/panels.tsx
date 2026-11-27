@@ -301,18 +301,13 @@ export function GearPanel({ at, state, onEquip, onUnequip, onShip, onAuto }: {
                 <stop offset="0%" stopColor="#7dd3fc" stopOpacity="0.75" />
                 <stop offset="100%" stopColor="#7dd3fc" stopOpacity="0" />
               </radialGradient>
-              <linearGradient id="hull" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="oklch(0.3 0.01 260)" />
-                <stop offset="50%" stopColor="oklch(0.24 0.01 260)" />
-                <stop offset="100%" stopColor="oklch(0.19 0.01 260)" />
-              </linearGradient>
             </defs>
             {ship.engines.map((e, i) => (
               <ellipse key={i} cx={e.x - 26} cy={e.y} rx={30} ry={11} fill="url(#thrust)" />
             ))}
-            <path d={ship.outline} fill="url(#hull)" stroke="var(--muted-foreground)" strokeOpacity={0.55} strokeWidth={1.5} strokeLinejoin="round" />
-            {ship.details && <path d={ship.details} fill="none" stroke="var(--muted-foreground)" strokeOpacity={0.25} strokeWidth={1} />}
           </svg>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={`/ships/${ship.id}.svg`} alt="" className="pointer-events-none absolute inset-0" width={SHIP_W} height={SHIP_H} draggable={false} />
           {ship.slots.map((slot, i) => {
             const key = state.equipped[i];
             return (
