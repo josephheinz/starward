@@ -5,7 +5,7 @@ import { Maximize, Minus, Plus, RotateCcw } from "lucide-react";
 import { CURRENCY_NAME, NODES, NODE_MAP, type Currency, type NodeDef } from "@/game/nodes";
 import {
   BAL, allocate, applyTap, autoEquip, blackHole, devMaxAll, forge, forgeAll, buy, canBuy, cost, darkGain, equip, fmt, isHinted, isUnlocked, load, lv,
-  newGame, save, scan, colonize, startBuild, civUnlocked, demolish, studyAnomaly, queueTech, unqueueTech, togglePolicy, ascend, legacyGain, setShip, setZone, entropyGain, unequip, stats, supernova, tick, wipe, type GameState,
+  newGame, save, scan, colonize, startBuild, civUnlocked, demolish, studyAnomaly, isExcluded, setAuto, startChallenge, abandonChallenge, CHALLENGES, queueTech, unqueueTech, togglePolicy, ascend, legacyGain, setShip, setZone, entropyGain, unequip, stats, supernova, tick, wipe, type GameState,
 } from "@/game/engine";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -17,6 +17,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { cn } from "@/lib/utils";
 import { usePanZoom, type View } from "./usePanZoom";
+import { AutomationPanel, ChallengePanel } from "./meta";
 import { PolicyPanel, POLICY_PANEL_W, StarMap, TechPanel, starMapSize } from "./StarMap";
 import { FleetPanel, ForgePanel, GEAR_W, GearPanel, PANEL_W, ResearchPanel } from "./panels";
 
@@ -41,6 +42,8 @@ const FLEET_AT: Pt = { left: pos({ x: 5.7, y: 0 }).left, top: pos({ x: 0, y: 4 }
 const STAR_RIGHT = pos({ x: -4.3, y: 0 }).left;
 const STAR_TOP = pos({ x: 0, y: 16.5 }).top;
 const LEGACY_POS = pos({ x: 2, y: 16 });
+// automation and challenge panels stack right of the dark and entropy layers
+const META_AT: Pt = { left: pos({ x: 5.6, y: 0 }).left, top: pos({ x: 0, y: 14.4 }).top };
 const FLEET_STACK_W = GEAR_W + PANEL_W + 24;
 
 // one accent per currency, used sparingly
@@ -177,6 +180,8 @@ export default function Game() {
   const hasLab = lv(state, "lab") > 0;
   const hasFleet = lv(state, "hangar") > 0;
   const hasCiv = civUnlocked(state);
+  const hasAuto = ["autobuy", "autolab", "autonova", "autohole", "autoforge"].some((id) => lv(state, id) > 0);
+  const hasTrials = lv(state, "trials") > 0;
   const hasLegacy = state.legacyTotal > 0 || legacy > 0;
   const sm = starMapSize(state);
   const STAR_AT: Pt = { left: STAR_RIGHT - sm.w, top: STAR_TOP };
@@ -197,6 +202,7 @@ export default function Game() {
     ...(hasLab ? [RESEARCH_AT, { left: RESEARCH_AT.left + PANEL_W, top: RESEARCH_AT.top + 420 }] : []),
     ...(hasCiv ? [POLICY_AT, { left: STAR_RIGHT, top: STAR_AT.top + sm.h }, { left: TECH_AT.left, top: TECH_AT.top - 480 }] : []),
     ...(hasLegacy ? [LEGACY_POS] : []),
+    ...(hasAuto || hasTrials ? [META_AT, { left: META_AT.left + 300, top: META_AT.top + 800 }] : []),
     ...(hasFleet ? [FLEET_AT, { left: FLEET_AT.left + FLEET_STACK_W, top: FLEET_AT.top + 1000 }] : []),
   ];
 
@@ -293,6 +299,18 @@ export default function Game() {
           />
         )}
         {hasCiv && <PolicyPanel at={POLICY_AT} state={state} onToggle={(id) => setState((s) => s && togglePolicy(s, id))} />}
+        {(hasAuto || hasTrials) && (
+          <div className="absolute flex flex-col gap-6" style={{ left: META_AT.left, top: META_AT.top }}>
+            {hasAuto && <AutomationPanel state={state} onSet={(patch) => setState((s) => s && setAuto(s, patch))} />}
+            {hasTrials && (
+              <ChallengePanel
+                state={state}
+                onStart={(id) => setState((s) => s && startChallenge(s, id))}
+                onAbandon={() => setState((s) => s && abandonChallenge(s))}
+              />
+            )}
+          </div>
+        )}
         {hasLegacy && (
           <Resource at={LEGACY_POS} size={RES} currency="legacy" value={state.legacy}>
             {legacy > 0 && <span className="text-[10px] text-muted-foreground">ascend +{fmt(legacy)}</span>}
@@ -340,7 +358,7 @@ export default function Game() {
               style={{ left: left - NODE / 2, top: top - NODE / 2, width: NODE, height: NODE }}
             >
               {afford && <span className={cn("absolute top-2 right-3 size-1.5 rounded-full", DOT[p ? p.currency : n.currency])} />}
-              <span className="text-[11px] leading-tight font-medium">{p ? p.label : unlocked ? n.name : "?"}</span>
+              <span className="text-[11px] leading-tight font-medium">{p ? p.label : unlocked || isExcluded(state, n) ? n.name : "?"}</span>
               {p ? (
                 <span className="font-mono text-[10px] text-muted-foreground">+{fmt(p.gain)}</span>
               ) : (
@@ -367,7 +385,7 @@ export default function Game() {
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
                 <span className={cn("size-2 rounded-full", DOT[hov.currency])} />
-                {isUnlocked(state, hov) ? hov.name : "???"}
+                {isUnlocked(state, hov) || isExcluded(state, hov) ? hov.name : "???"}
               </CardTitle>
               <CardDescription>
                 {prestigeOf(hov)
@@ -375,8 +393,12 @@ export default function Game() {
                     ? `Click for +${fmt(prestigeOf(hov)!.gain)} ${CURRENCY_NAME[prestigeOf(hov)!.currency]}. ${prestigeOf(hov)!.resets}`
                     : prestigeOf(hov)!.need
                   : isUnlocked(state, hov)
-                    ? hov.desc
-                    : `Requires ${hov.requires.map((r) => NODE_MAP[r].name).join(" + ")}`}
+                    ? hov.desc + (hov.excludes ? `. Can't be taken with ${NODE_MAP[hov.excludes].name}.` : "")
+                    : isExcluded(state, hov)
+                      ? `${hov.desc}. You took ${NODE_MAP[hov.excludes!].name}; switch after the next reset.`
+                      : hov.challenge && hov.requires.every((r) => lv(state, r) > 0)
+                        ? `Clear the ${CHALLENGES.find((c) => c.id === hov.challenge)!.name} challenge.`
+                        : `Requires ${hov.requires.map((r) => NODE_MAP[r].name).join(" + ")}`}
               </CardDescription>
               <CardAction>
                 <Badge variant="secondary" className="font-mono">{lv(state, hov.id)}/{hov.max}</Badge>

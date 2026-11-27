@@ -22,6 +22,10 @@ export type NodeDef = {
   growth: number;
   max: number;
   requires: string[];
+  /** a choice: can't be owned together with this node */
+  excludes?: string;
+  /** a challenge reward: unlocked by clearing this challenge */
+  challenge?: string;
   /** grid cell: x = column (0 = center), y = row (0 = core); integers only */
   x: number;
   y: number;
@@ -65,6 +69,12 @@ const DEFS: Def[] = [
   { id: "targeting", name: "Targeting", desc: "Fleet attack ×1.4", currency: "energy", baseCost: 1e8, growth: 20, max: 25, requires: ["cannons"], x: 4, y: 6 },
   { id: "nanobots", name: "Nanobots", desc: "Hull regen ×1.4", currency: "energy", baseCost: 1e8, growth: 20, max: 25, requires: ["plating"], x: 5, y: 6 },
 
+  // choices: one or the other each run
+  { id: "overdrive", name: "Overdrive", desc: "Taps ×10, energy/s ×0.5", currency: "energy", baseCost: 2e5, growth: 1, max: 1, requires: ["burst"], excludes: "equilibrium", x: -2, y: 5 },
+  { id: "equilibrium", name: "Equilibrium", desc: "Energy/s ×3, taps ×0.2", currency: "energy", baseCost: 2e5, growth: 1, max: 1, requires: ["burst"], excludes: "overdrive", x: -1, y: 5 },
+  { id: "glass", name: "Glass Cannon", desc: "Fleet attack ×4, hull ×0.25", currency: "matter", baseCost: 1e6, growth: 1, max: 1, requires: ["targeting"], excludes: "ironclad", x: 4, y: 7 },
+  { id: "ironclad", name: "Ironclad", desc: "Fleet hull ×4, attack ×0.5", currency: "matter", baseCost: 1e6, growth: 1, max: 1, requires: ["nanobots"], excludes: "glass", x: 5, y: 7 },
+
   // supernova
   { id: "collapse", name: "Collapse", desc: "Unlocks Supernova: reset for dark matter", currency: "energy", baseCost: 3e6, growth: 1, max: 1, requires: ["pulsar", "well"], x: 0, y: 6 },
 
@@ -77,6 +87,14 @@ const DEFS: Def[] = [
   { id: "echo", name: "Echo", desc: "Dark matter from Supernova ×1.2", currency: "dark", baseCost: 5, growth: 6, max: 25, requires: ["darkenergy", "autopilot"], x: 0, y: 9, layer: "dark" },
   { id: "afterglow", name: "Afterglow", desc: "Dark matter's energy bonus grows faster", currency: "dark", baseCost: 50, growth: 8, max: 5, requires: ["autopilot"], x: 2, y: 9, layer: "dark" },
   { id: "armada", name: "Dark Armada", desc: "Fleet attack and hull ×1.4", currency: "dark", baseCost: 25, growth: 5, max: 30, requires: ["autopilot"], x: 3, y: 9, layer: "dark" },
+
+  { id: "warpath", name: "Warpath", desc: "Fleet attack ×5, research ×0.5", currency: "dark", baseCost: 40, growth: 1, max: 1, requires: ["armada"], excludes: "scholar", x: 3, y: 10, layer: "dark" },
+  { id: "scholar", name: "Scholarship", desc: "Research ×3, fleet attack ×0.5", currency: "dark", baseCost: 40, growth: 1, max: 1, requires: ["armada"], excludes: "warpath", x: 2, y: 10, layer: "dark" },
+
+  // automation
+  { id: "autobuy", name: "Autobuyer", desc: "Buys normal upgrades for you (not choices)", currency: "dark", baseCost: 30, growth: 1, max: 1, requires: ["autopilot"], x: 4, y: 9, layer: "dark" },
+  { id: "autonova", name: "Auto-Supernova", desc: "Goes Supernova at the threshold you set", currency: "dark", baseCost: 60, growth: 1, max: 1, requires: ["autobuy"], x: 4, y: 10, layer: "dark" },
+  { id: "autolab", name: "Auto-Research", desc: "Assigns free research power", currency: "dark", baseCost: 20, growth: 1, max: 1, requires: ["darkflow"], x: -3, y: 10, layer: "dark" },
 
   // black hole
   { id: "horizon", name: "Event Horizon", desc: "Unlocks Black Hole: reset dark matter for entropy", currency: "dark", baseCost: 15, growth: 1, max: 1, requires: ["echo"], x: 0, y: 10, layer: "dark" },
@@ -91,12 +109,28 @@ const DEFS: Def[] = [
   { id: "stellarforge", name: "Stellar Forge", desc: "Gear level cap +2", currency: "entropy", baseCost: 3, growth: 3, max: 5, requires: ["spaghetti"], x: 1, y: 13, layer: "entropy" },
   { id: "starcharts", name: "Star Charts", desc: "Unlocks the star map: scan systems, found colonies, build a civilization", currency: "entropy", baseCost: 2, growth: 1, max: 1, requires: ["inflation"], x: -2, y: 13, layer: "entropy" },
 
+  { id: "autohole", name: "Auto-Black Hole", desc: "Collapses into a Black Hole at the threshold you set", currency: "entropy", baseCost: 5, growth: 1, max: 1, requires: ["primordial"], x: 3, y: 13, layer: "entropy" },
+  { id: "autoforge", name: "Quartermaster", desc: "Forges pairs and fits your best gear", currency: "entropy", baseCost: 3, growth: 1, max: 1, requires: ["stellarforge"], x: 1, y: 14, layer: "entropy" },
+
+  // challenges
+  { id: "trials", name: "Trials", desc: "Unlocks challenges: restricted runs with permanent rewards", currency: "entropy", baseCost: 4, growth: 1, max: 1, requires: ["primordial"], x: 2, y: 13, layer: "entropy" },
+  { id: "resonance", name: "Resonance", desc: "Auto-taps ×3", currency: "entropy", baseCost: 2, growth: 3, max: 5, requires: ["trials"], challenge: "silence", x: 2, y: 14, layer: "entropy" },
+  { id: "insight", name: "Insight", desc: "Research ×2", currency: "entropy", baseCost: 2, growth: 3, max: 5, requires: ["trials"], challenge: "darkage", x: 3, y: 14, layer: "entropy" },
+  { id: "mothball", name: "Mothball", desc: "Fleet attack and hull ×3", currency: "entropy", baseCost: 2, growth: 3, max: 5, requires: ["trials"], challenge: "drydock", x: 4, y: 14, layer: "entropy" },
+  { id: "abundance", name: "Abundance", desc: "Matter/s ×5", currency: "entropy", baseCost: 2, growth: 3, max: 5, requires: ["trials"], challenge: "famine", x: 5, y: 14, layer: "entropy" },
+
   // civilization (reset by Ascension)
   { id: "prefab", name: "Prefab Colonies", desc: "Colony ships cost ×0.8", currency: "alloys", baseCost: 150, growth: 3, max: 10, requires: ["starcharts"], x: -3, y: 14, layer: "civ" },
   { id: "automation", name: "Automation", desc: "Construction ×1.4 faster", currency: "science", baseCost: 60, growth: 3, max: 10, requires: ["starcharts"], x: -2, y: 14, layer: "civ" },
   { id: "trade", name: "Trade Network", desc: "Each colony's energy and matter bonus +5%", currency: "alloys", baseCost: 400, growth: 3.5, max: 15, requires: ["starcharts"], x: -1, y: 14, layer: "civ" },
   { id: "survey", name: "Survey Drones", desc: "Scans cost ×0.7", currency: "science", baseCost: 100, growth: 3, max: 10, requires: ["prefab"], x: -3, y: 15, layer: "civ" },
   { id: "districts", name: "Districts", desc: "+1 building slot on every colony", currency: "alloys", baseCost: 2000, growth: 8, max: 3, requires: ["automation"], x: -2, y: 15, layer: "civ" },
+  // cross-system
+  { id: "wareconomy", name: "War Economy", desc: "Each kill gives alloys", currency: "alloys", baseCost: 500, growth: 3, max: 10, requires: ["trade"], x: -1, y: 15, layer: "civ" },
+  { id: "logistics", name: "Fleet Logistics", desc: "Fleet attack and hull +3% per colony", currency: "alloys", baseCost: 1000, growth: 3, max: 10, requires: ["survey"], x: -3, y: 16, layer: "civ" },
+  { id: "fieldwork", name: "Field Research", desc: "+1 research power per sector reached", currency: "science", baseCost: 800, growth: 3, max: 10, requires: ["districts"], x: -2, y: 16, layer: "civ" },
+  { id: "synergy", name: "Gear Synergy", desc: "Science +0.5% per equipped gear level", currency: "science", baseCost: 1500, growth: 3, max: 10, requires: ["wareconomy"], x: -1, y: 16, layer: "civ" },
+
   // legacy (never resets)
   { id: "heritage", name: "Heritage", desc: "Start each galaxy with Orbital Shipyards, Research Outposts and Civics", currency: "legacy", baseCost: 1, growth: 1, max: 1, requires: [], x: 0, y: 16, layer: "legacy" },
   { id: "elder", name: "Elder Industry", desc: "Alloys ×1.5", currency: "legacy", baseCost: 1, growth: 2, max: 20, requires: ["heritage"], x: -1, y: 17, layer: "legacy" },

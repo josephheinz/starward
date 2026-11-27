@@ -1,6 +1,7 @@
 import { NODES, NODE_MAP, type NodeDef } from "./nodes";
 import { civStats, newCiv, tickCiv, withHome, legacyGain, type Civ } from "./civ";
 import { TECHS } from "./tech";
+import { CHALLENGES, CHALLENGE_GOAL, type ChallengeId } from "./challenges";
 import {
   ITEM_MAP, KILLS_TO_ADVANCE, LABS, RESPAWN_S, SHIP_MAP, ZONES,
   BASE_ITEM_CAP, ITEM_CAP_PER_FORGE, itemKey, keyValue, parseKey,
@@ -52,6 +53,11 @@ export type GameState = {
   ascensions: number;
   /** hulls researched at a Shipyard, kept forever */
   hulls: string[];
+  /** automation switches and prestige thresholds (gain ≥ total × at) */
+  auto: { buy: boolean; lab: boolean; nova: boolean; hole: boolean; forge: boolean; novaAt: number; holeAt: number };
+  autoClock: number;
+  challenge: ChallengeId | null;
+  challengesDone: ChallengeId[];
   runEnergy: number;
   levels: Record<string, number>;
   supernovas: number;
@@ -80,6 +86,8 @@ export function newGame(): GameState {
   return {
     energy: 0, matter: 0, dark: 0, darkTotal: 0, entropy: 0, entropyTotal: 0, runEnergy: 0,
     alloys: 0, science: 0, civ: newCiv(), legacy: 0, legacyTotal: 0, ascensions: 0, hulls: [],
+    auto: { buy: true, lab: true, nova: true, hole: true, forge: true, novaAt: 0.5, holeAt: 0.5 },
+    autoClock: 0, challenge: null, challengesDone: [],
     levels: {}, supernovas: 0, blackHoles: 0,
     labs: newLabs(), fleet: newFleet(), inv: {}, ship: "skiff", equipped: emptySlots("skiff"), lastDrop: null, lastTick: Date.now(),
   };
@@ -87,7 +95,8 @@ export function newGame(): GameState {
 
 export const lv = (s: GameState, id: string) => s.levels[id] ?? 0;
 export const labLevel = (s: GameState, id: string) => s.labs[id]?.level ?? 0;
-export const labMult = (s: GameState, id: string) => 1 + LABS.find((l) => l.id === id)!.per * labLevel(s, id);
+export const labMult = (s: GameState, id: string) =>
+  s.challenge === "darkage" ? 1 : 1 + LABS.find((l) => l.id === id)!.per * labLevel(s, id);
 export const labTime = (baseTime: number, level: number) => baseTime * BAL.labGrowth ** level;
 export const labUnlocked = (s: GameState, id: string) => {
   const def = LABS.find((l) => l.id === id)!;
@@ -95,6 +104,7 @@ export const labUnlocked = (s: GameState, id: string) => {
 };
 
 function gear(s: GameState, stat: "attack" | "hull" | "energy" | "matter") {
+  if (s.challenge === "drydock") return 0;
   let total = 0;
   for (const key of s.equipped) {
     if (!key) continue;
@@ -106,29 +116,44 @@ function gear(s: GameState, stat: "attack" | "hull" | "energy" | "matter") {
 export function stats(s: GameState) {
   const l = (id: string) => lv(s, id);
   const base = l("ignition") + l("cells") * 2 * 2 ** l("dyson") + l("fusion") * 20 + l("pulsar") * 250;
-  const darkBonus = (1 + s.darkTotal) ** (BAL.darkBonusExp + BAL.afterglowExp * l("afterglow"));
+  // challenges switch off every prestige bonus
+  const ch = s.challenge;
+  const raw = ch !== null;
+  const darkBonus = raw ? 1 : (1 + s.darkTotal) ** (BAL.darkBonusExp + BAL.afterglowExp * l("afterglow"));
   const wellBoost = 1 + 0.25 * l("well") * Math.log10(1 + s.matter);
   const civ = civStats(s);
-  const global = 1.5 ** l("darkenergy") * darkBonus * 2 ** l("inflation");
+  const civBonus = raw ? 1 : civ.bonus;
+  const global = raw ? 1 : 1.5 ** l("darkenergy") * darkBonus * 2 ** l("inflation");
   const mult =
-    1.5 ** l("magnetar") * 1.6 ** l("exotic") * wellBoost * global * labMult(s, "fusion") * (1 + gear(s, "energy") / 100) * civ.bonus;
+    1.5 ** l("magnetar") * 1.6 ** l("exotic") * wellBoost * global * labMult(s, "fusion") * (1 + gear(s, "energy") / 100) * civBonus *
+    (l("overdrive") ? 0.5 : 1) * (l("equilibrium") ? 3 : 1);
   const energyPerSec = base * mult;
   // Burst scales only the base tap; Corona adds a slice of passive income on top
-  const tap = (1 + l("flare")) * global * labMult(s, "optics") * 2 ** l("burst") + energyPerSec * 0.005 * l("corona");
+  const tap =
+    ch === "silence"
+      ? 0
+      : ((1 + l("flare")) * global * labMult(s, "optics") * 2 ** l("burst") + energyPerSec * 0.005 * l("corona")) *
+        (l("overdrive") ? 10 : 1) * (l("equilibrium") ? 0.2 : 1);
   const matterPerSec =
-    (0.5 * l("accretion") + l("miner")) * 1.6 ** l("comet") * 1.5 ** l("darkflow") * labMult(s, "synthesis") *
-    (1 + gear(s, "matter") / 100) * civ.bonus;
-  const fleetMult = 1.4 ** l("armada") * 1.5 ** l("spaghetti") * civ.fleetMult;
-  const attack = (5 + gear(s, "attack")) * labMult(s, "weapons") * 1.3 ** l("cannons") * 1.4 ** l("targeting") * fleetMult;
-  const maxHull = (50 + gear(s, "hull")) * labMult(s, "shields") * 1.3 ** l("plating") * fleetMult;
-  const power = (l("lab") ? 5 : 0) + 2 * l("capacitor") + 3 * l("darkreactor") + civ.power;
+    (0.5 * l("accretion") + l("miner")) * 1.6 ** l("comet") * (raw ? 1 : 1.5 ** l("darkflow")) * labMult(s, "synthesis") *
+    (1 + gear(s, "matter") / 100) * civBonus * 5 ** l("abundance") * (ch === "famine" ? 0.01 : 1);
+  const colonies = civ.colonies;
+  const fleetMult =
+    (raw ? 1 : 1.4 ** l("armada") * 1.5 ** l("spaghetti") * civ.fleetMult) * 3 ** l("mothball") * (1 + 0.03 * l("logistics") * colonies);
+  const attack =
+    (5 + gear(s, "attack")) * labMult(s, "weapons") * 1.3 ** l("cannons") * 1.4 ** l("targeting") * fleetMult *
+    (l("glass") ? 4 : 1) * (l("ironclad") ? 0.5 : 1) * (l("warpath") ? 5 : 1) * (l("scholar") ? 0.5 : 1);
+  const maxHull =
+    (50 + gear(s, "hull")) * labMult(s, "shields") * 1.3 ** l("plating") * fleetMult * (l("glass") ? 0.25 : 1) * (l("ironclad") ? 4 : 1);
+  const power =
+    (l("lab") ? 5 : 0) + 2 * l("capacitor") + 3 * l("darkreactor") + civ.power + l("fieldwork") * (s.fleet.maxZone + 1);
   const powerUsed = LABS.reduce((a, lab) => a + (s.labs[lab.id]?.alloc ?? 0), 0);
   return {
     energyPerSec, tap, matterPerSec, darkBonus,
-    autoTaps: l("autopilot"),
+    autoTaps: ch === "silence" || raw ? 0 : l("autopilot") * 3 ** l("resonance"),
     attack, maxHull, regen: maxHull * 0.03 * 1.4 ** l("nanobots"),
     power, powerUsed,
-    researchSpeed: 2 ** l("dilation"),
+    researchSpeed: (raw ? 1 : 2 ** l("dilation")) * 2 ** l("insight") * (l("warpath") ? 0.5 : 1) * (l("scholar") ? 3 : 1),
     dropMult: labMult(s, "salvage"),
     civ,
   };
@@ -142,8 +167,13 @@ export function isUnlocked(s: GameState, n: NodeDef) {
   if (n.id === "remnant") return s.darkTotal > 0 || lv(s, "secondlaw") > 0;
   if (n.id === "secondlaw") return s.entropyTotal > 0;
   if (n.id === "heritage") return s.legacyTotal > 0;
+  if (n.excludes && lv(s, n.excludes) > 0) return false;
+  if (n.challenge && !s.challengesDone.includes(n.challenge as ChallengeId)) return false;
   return n.requires.every((r) => lv(s, r) > 0);
 }
+
+/** a choice whose other side you already own */
+export const isExcluded = (s: GameState, n: NodeDef) => !!n.excludes && lv(s, n.excludes) > 0;
 
 /** some, but not all, prerequisites met: show as a hint */
 export function isHinted(s: GameState, n: NodeDef) {
@@ -241,7 +271,7 @@ function rollDrop(s: GameState, zone: number, dropMult: number): GameState {
 }
 
 function tickFleet(s: GameState, dt: number, st: ReturnType<typeof stats>): GameState {
-  if (!lv(s, "hangar")) return s;
+  if (!lv(s, "hangar") || s.challenge === "drydock") return s;
   const f = { ...s.fleet };
   if (f.hull < 0) f.hull = st.maxHull;
   if (f.downFor > 0) {
@@ -263,6 +293,7 @@ function tickFleet(s: GameState, dt: number, st: ReturnType<typeof stats>): Game
       energy: next.energy + z.energy,
       runEnergy: next.runEnergy + z.energy,
       matter: next.matter + z.matter,
+      alloys: next.alloys + 5 * (f.zone + 1) * lv(next, "wareconomy"),
     };
     next = rollDrop(next, f.zone, st.dropMult);
   } else if (f.hull <= 0) {
@@ -286,8 +317,60 @@ export function tick(s: GameState, dt: number): GameState {
     labs: tickLabs(s, dt, st.researchSpeed),
     lastDrop: s.lastDrop && s.lastDrop.ttl > dt ? { ...s.lastDrop, ttl: s.lastDrop.ttl - dt } : null,
   };
-  return tickCiv(tickFleet(next, dt, st), dt, st.civ);
+  return tickAuto(tickCiv(tickFleet(next, dt, st), dt, st.civ), dt);
 }
+
+// ---------- automation and challenges ----------
+
+const AUTO_SKIP = new Set<string>();
+
+/** once a second: autobuy, research, forge, prestige; clear a challenge at its goal */
+function tickAuto(s: GameState, dt: number): GameState {
+  if (s.challenge && s.runEnergy >= CHALLENGE_GOAL) {
+    const done = [...s.challengesDone, s.challenge];
+    return { ...freshRun({ ...s, challengesDone: done }), challenge: null };
+  }
+  const clock = s.autoClock + dt;
+  if (clock < 1) return { ...s, autoClock: clock };
+  let next: GameState = { ...s, autoClock: clock % 1 };
+  const a = s.auto;
+  if (a.buy && lv(next, "autobuy")) {
+    for (let guard = 0; guard < 200; guard++) {
+      const options = NODES.filter((n) => n.layer === "run" && !n.excludes && !AUTO_SKIP.has(n.id) && canBuy(next, n));
+      if (!options.length) break;
+      options.sort((x, y) => cost(x, lv(next, x.id)) / (next[x.currency] + 1) - cost(y, lv(next, y.id)) / (next[y.currency] + 1));
+      next = buy(next, options[0].id);
+    }
+  }
+  if (a.lab && lv(next, "autolab")) {
+    const st = stats(next);
+    const open = LABS.filter((l) => labUnlocked(next, l.id));
+    for (let free = st.power - st.powerUsed, i = 0; free > 0 && open.length; i = (i + 1) % open.length, free--) {
+      next = allocate(next, open[i].id, 1);
+    }
+  }
+  if (a.forge && lv(next, "autoforge")) next = autoEquip(forgeAll(next));
+  if (a.hole && lv(next, "autohole")) {
+    const g = entropyGain(next);
+    if (g >= Math.max(1, a.holeAt * next.entropyTotal)) return blackHole(next);
+  }
+  if (a.nova && lv(next, "autonova")) {
+    const g = darkGain(next);
+    if (g >= Math.max(1, a.novaAt * next.darkTotal)) return supernova(next);
+  }
+  return next;
+}
+
+export const setAuto = (s: GameState, patch: Partial<GameState["auto"]>): GameState => ({ ...s, auto: { ...s.auto, ...patch } });
+
+/** restart the run under a challenge's restrictions */
+export function startChallenge(s: GameState, id: ChallengeId): GameState {
+  if (!lv(s, "trials") || s.challenge) return s;
+  return { ...freshRun(s), challenge: id };
+}
+export const abandonChallenge = (s: GameState): GameState => (s.challenge ? { ...freshRun(s), challenge: null } : s);
+export const challengeProgress = (s: GameState) => Math.min(1, Math.log10(1 + s.runEnergy) / Math.log10(CHALLENGE_GOAL));
+export { CHALLENGES, CHALLENGE_GOAL };
 
 /** simulate elapsed time in chunks so multipliers ramp */
 export function advance(s: GameState, seconds: number): GameState {
@@ -301,7 +384,7 @@ export function advance(s: GameState, seconds: number): GameState {
 // ---------- prestige ----------
 
 export function darkGain(s: GameState) {
-  if (!lv(s, "collapse")) return 0;
+  if (!lv(s, "collapse") || s.challenge) return 0;
   const mult = 1.2 ** lv(s, "echo") * 1.3 ** lv(s, "hawking") * labMult(s, "astrometrics");
   return Math.floor((s.runEnergy / BAL.darkBase) ** BAL.darkExp * mult);
 }
@@ -316,20 +399,26 @@ const keepLayers = (s: GameState, layers: string[]) => {
 const keepCiv = (s: GameState) => ({
   alloys: s.alloys, science: s.science, civ: s.civ,
   legacy: s.legacy, legacyTotal: s.legacyTotal, ascensions: s.ascensions, hulls: s.hulls,
+  auto: s.auto, challengesDone: s.challengesDone,
 });
 
 /** resets the run; keeps dark and entropy layers, gear and sector progress */
 export function supernova(s: GameState): GameState {
   const gain = darkGain(s);
   if (gain < 1) return s;
+  return freshRun({ ...s, dark: s.dark + gain, darkTotal: s.darkTotal + gain, supernovas: s.supernovas + 1 });
+}
+
+/** a new run with nothing gained */
+function freshRun(s: GameState): GameState {
   const keepLabs = lv(s, "primordial") > 0;
   return withStarters({
     ...newGame(),
-    dark: s.dark + gain,
-    darkTotal: s.darkTotal + gain,
+    dark: s.dark,
+    darkTotal: s.darkTotal,
     entropy: s.entropy,
     entropyTotal: s.entropyTotal,
-    supernovas: s.supernovas + 1,
+    supernovas: s.supernovas,
     blackHoles: s.blackHoles,
     levels: keepLayers(s, ["dark", "entropy", "civ", "legacy"]),
     ...keepCiv(s),
@@ -342,7 +431,7 @@ export function supernova(s: GameState): GameState {
 }
 
 export function entropyGain(s: GameState) {
-  if (!lv(s, "horizon")) return 0;
+  if (!lv(s, "horizon") || s.challenge) return 0;
   return Math.floor((s.darkTotal / BAL.entropyBase) ** BAL.entropyExp);
 }
 
@@ -537,6 +626,8 @@ export function load(): GameState {
       // galaxies from before traits are regenerated
       civ: parsed.civ?.v === 2 ? { ...base.civ, ...parsed.civ } : base.civ,
       hulls: parsed.hulls ?? [],
+      auto: { ...base.auto, ...parsed.auto },
+      challengesDone: parsed.challengesDone ?? [],
       fleet: { ...base.fleet, ...parsed.fleet, kills: ZONES.map((_, i) => parsed.fleet?.kills?.[i] ?? 0) },
     };
     return { ...advance(withHome(s), (Date.now() - s.lastTick) / 1000), lastTick: Date.now() };
@@ -565,7 +656,8 @@ export function fmt(n: number): string {
 
 /** everything maxed: all upgrades, deep research, every sector, top gear (dev console only) */
 export function devMaxAll(s: GameState): GameState {
-  const levels = Object.fromEntries(NODES.map((n) => [n.id, n.max]));
+  // one side of each choice
+  const levels = Object.fromEntries(NODES.filter((n) => !n.excludes || n.id < n.excludes).map((n) => [n.id, n.max]));
   const labs = Object.fromEntries(LABS.map((l) => [l.id, { level: 60, progress: 0, alloc: 0 }]));
   const lastZone = ZONES.length - 1;
   const inv: Record<string, number> = {};
@@ -579,6 +671,7 @@ export function devMaxAll(s: GameState): GameState {
     inv,
     ship: "dreadnought",
     equipped: emptySlots("dreadnought"),
+    challengesDone: CHALLENGES.map((c) => c.id),
   };
   const civ = {
     ...s.civ,
