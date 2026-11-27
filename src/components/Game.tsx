@@ -18,7 +18,7 @@ import {
 import { cn } from "@/lib/utils";
 import { usePanZoom, type View } from "./usePanZoom";
 import { PolicyPanel, POLICY_PANEL_W, StarMap, TechPanel, starMapSize } from "./StarMap";
-import { FleetPanel, ForgePanel, GearPanel, PANEL_W, ResearchPanel } from "./panels";
+import { FleetPanel, ForgePanel, GEAR_W, GearPanel, PANEL_W, ResearchPanel } from "./panels";
 
 const COL = 130;
 const ROW = 124;
@@ -41,7 +41,7 @@ const FLEET_AT: Pt = { left: pos({ x: 5.7, y: 0 }).left, top: pos({ x: 0, y: 4 }
 const STAR_RIGHT = pos({ x: -4.3, y: 0 }).left;
 const STAR_TOP = pos({ x: 0, y: 16.5 }).top;
 const LEGACY_POS = pos({ x: 2, y: 16 });
-const FLEET_STACK_W = PANEL_W * 2 + 24;
+const FLEET_STACK_W = GEAR_W + PANEL_W + 24;
 
 // one accent per currency, used sparingly
 const DOT: Record<Currency, string> = { energy: "bg-amber-300", matter: "bg-sky-400", dark: "bg-violet-400", entropy: "bg-rose-400", alloys: "bg-orange-300", science: "bg-teal-300", legacy: "bg-yellow-100" };

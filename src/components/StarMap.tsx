@@ -12,7 +12,7 @@ import { Progress } from "@/components/ui/progress";
 import { cn } from "@/lib/utils";
 import {
   ANOMALIES, BUILDINGS, BUILDING_IDS, COLONY_TRAVEL_S, RARES, RES_COLOR, SYS_TYPES, TRAITS,
-  type BuildingId, type Res,
+  type BuildingId, type Rare, type Res,
 } from "@/game/galaxy";
 import { POLICIES, POLICY_IDS, TECHS, TECH_MAP, type PolicyId } from "@/game/tech";
 import {
@@ -99,17 +99,8 @@ export function StarMap({ at, state, st, onScan, onColonize, onBuild, onDemolish
     <Card size="sm" className="absolute shadow-lg" style={{ left: at.left, top: at.top, width: w }}>
       <CardHeader>
         <CardTitle>Star Map</CardTitle>
-        <CardDescription className="flex flex-wrap items-center gap-x-4 gap-y-1 font-mono text-xs">
-          <span className="inline-flex items-center gap-1"><ResIcon r="alloys" />{fmt(state.alloys)} alloys +{fmt(civ.alloysPerSec)}/s</span>
-          <span className="inline-flex items-center gap-1"><ResIcon r="science" />{fmt(state.science)} science +{fmt(civ.sciencePerSec)}/s</span>
-          {RARES.filter((r) => state.civ.res[r] > 0 || civ.rares[r] > 0).map((r) => (
-            <span key={r} className="inline-flex items-center gap-1">
-              <ResIcon r={r} />
-              {fmt(state.civ.res[r])} {r} +{fmt(civ.rares[r])}/s
-            </span>
-          ))}
-          <span>{civ.colonies} colonies</span>
-          <span>×{civ.bonus.toFixed(2)} energy and matter</span>
+        <CardDescription>
+          {civ.colonies} colonies · ×{civ.bonus.toFixed(2)} energy and matter
         </CardDescription>
         {legacy > 0 && (
           <CardAction>
@@ -212,6 +203,21 @@ export function StarMap({ at, state, st, onScan, onColonize, onBuild, onDemolish
 
         {/* selected system */}
         <div className="thin-scroll shrink-0 overflow-y-auto pr-1" style={{ width: SIDE_W, maxHeight: g.h }} data-no-pan data-scroll>
+          <div className="mb-4 space-y-1 border-b pb-3 font-mono text-xs">
+            {(["alloys", "science", ...RARES] as Res[])
+              .filter((r) => r === "alloys" || r === "science" || state.civ.res[r] > 0 || civ.rares[r] > 0)
+              .map((r) => {
+                const rate = r === "alloys" ? civ.alloysPerSec : r === "science" ? civ.sciencePerSec : civ.rares[r as Rare];
+                return (
+                  <div key={r} className="flex items-center gap-2">
+                    <ResIcon r={r} className="size-3.5" />
+                    <span className="text-muted-foreground">{r}</span>
+                    <span className="ml-auto">{fmt(have(state, r))}</span>
+                    <span className="w-20 text-right text-muted-foreground">+{fmt(rate)}/s</span>
+                  </div>
+                );
+              })}
+          </div>
           <SystemDetail
             key={sel}
             state={state}

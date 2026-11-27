@@ -8,7 +8,7 @@ import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle }
 import { Progress } from "@/components/ui/progress";
 import { cn } from "@/lib/utils";
 import {
-  ITEM_MAP, KILLS_TO_ADVANCE, LABS, SHIPS, SHIP_MAP, ZONES, itemKey, itemValue, parseKey,
+  ITEM_MAP, KILLS_TO_ADVANCE, LABS, SHIPS, SHIP_H, SHIP_MAP, SHIP_W, ZONES, itemKey, itemValue, parseKey,
   type ItemDef, type Slot,
 } from "@/game/content";
 import { canForge, fmt, itemCap, labMult, labUnlocked, shipUnlocked, type GameState, type stats } from "@/game/engine";
@@ -17,14 +17,16 @@ type Stats = ReturnType<typeof stats>;
 type At = { left: number; top: number };
 
 export const PANEL_W = 300;
+/** the gear panel is wide enough for the ship view */
+export const GEAR_W = SHIP_W + 34;
 
 /** a card on the canvas: absolutely placed when `at` is given, otherwise it flows in its container */
-function Panel({ at, className, children }: { at?: At; className?: string; children: React.ReactNode }) {
+function Panel({ at, className, width = PANEL_W, children }: { at?: At; className?: string; width?: number; children: React.ReactNode }) {
   return (
     <Card
       size="sm"
       className={cn("shadow-lg", at && "absolute", className)}
-      style={{ ...(at && { left: at.left, top: at.top }), width: PANEL_W }}
+      style={{ ...(at && { left: at.left, top: at.top }), width }}
     >
       {children}
     </Card>
@@ -261,7 +263,7 @@ export function GearPanel({ at, state, onEquip, onUnequip, onShip, onAuto }: {
   const stored = storedKeys(state);
   const [over, setOver] = useState<number | null>(null);
   return (
-    <Panel at={at}>
+    <Panel at={at} width={GEAR_W}>
       <CardHeader>
         <CardTitle>{ship.name}</CardTitle>
         <CardDescription>{ship.desc}</CardDescription>
@@ -292,16 +294,24 @@ export function GearPanel({ at, state, onEquip, onUnequip, onShip, onAuto }: {
         </div>
 
         {/* ship view: hull drawing with a square per slot */}
-        <div className="relative overflow-hidden rounded-lg border bg-background/60" style={{ width: 276, height: 170 }}>
-          <svg className="absolute inset-0" width={276} height={170} viewBox="0 0 276 170">
+        <div className="relative overflow-hidden rounded-lg border bg-background/60" style={{ width: SHIP_W, height: SHIP_H }}>
+          <svg className="absolute inset-0" width={SHIP_W} height={SHIP_H} viewBox={`0 0 ${SHIP_W} ${SHIP_H}`}>
             <defs>
               <radialGradient id="thrust">
-                <stop offset="0%" stopColor="#7dd3fc" stopOpacity="0.7" />
+                <stop offset="0%" stopColor="#7dd3fc" stopOpacity="0.75" />
                 <stop offset="100%" stopColor="#7dd3fc" stopOpacity="0" />
               </radialGradient>
+              <linearGradient id="hull" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor="oklch(0.3 0.01 260)" />
+                <stop offset="50%" stopColor="oklch(0.24 0.01 260)" />
+                <stop offset="100%" stopColor="oklch(0.19 0.01 260)" />
+              </linearGradient>
             </defs>
-            <ellipse cx={18} cy={85} rx={22} ry={14} fill="url(#thrust)" />
-            <path d={ship.outline} fill="var(--card)" stroke="var(--muted-foreground)" strokeOpacity={0.5} strokeWidth={1.5} strokeLinejoin="round" />
+            {ship.engines.map((e, i) => (
+              <ellipse key={i} cx={e.x - 26} cy={e.y} rx={30} ry={11} fill="url(#thrust)" />
+            ))}
+            <path d={ship.outline} fill="url(#hull)" stroke="var(--muted-foreground)" strokeOpacity={0.55} strokeWidth={1.5} strokeLinejoin="round" />
+            {ship.details && <path d={ship.details} fill="none" stroke="var(--muted-foreground)" strokeOpacity={0.25} strokeWidth={1} />}
           </svg>
           {ship.slots.map((slot, i) => {
             const key = state.equipped[i];
@@ -338,7 +348,7 @@ export function GearPanel({ at, state, onEquip, onUnequip, onShip, onAuto }: {
             <span className="font-mono">{stored.reduce((a, k) => a + state.inv[k], 0)}</span>
           </div>
           {stored.length ? (
-            <div className="thin-scroll grid max-h-[172px] grid-cols-5 gap-x-2 gap-y-3 overflow-x-hidden overflow-y-auto p-2" data-scroll>
+            <div className="thin-scroll grid max-h-[172px] grid-cols-8 gap-x-2 gap-y-3 overflow-x-hidden overflow-y-auto p-2" data-scroll>
               {stored.map((key) => (
                 <ItemSquare key={key} itemKey={key} count={state.inv[key]} onClick={() => onEquip(key)} />
               ))}

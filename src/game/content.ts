@@ -115,6 +115,10 @@ export const RESPAWN_S = 5;
 
 export type ShipSlot = { type: Slot; x: number; y: number };
 
+/** ship view size; slots and outlines use this space, nose pointing right */
+export const SHIP_W = 440;
+export const SHIP_H = 280;
+
 export type ShipDef = {
   id: string;
   name: string;
@@ -123,119 +127,132 @@ export type ShipDef = {
   unlockZone: number;
   /** civ tech that unlocks it instead of a sector */
   tech?: string;
-  /** slot centers in the 276×170 ship view */
+  /** slot centers in the ship view */
   slots: ShipSlot[];
-  /** hull outline in the same 276×170 space, nose pointing right */
+  /** filled hull silhouette; may hold several subpaths (wings, pods) */
   outline: string;
+  /** panel lines drawn over the hull */
+  details?: string;
+  /** exhaust glow positions */
+  engines: { x: number; y: number }[];
 };
+
+const S = (type: Slot, x: number, y: number): ShipSlot => ({ type, x, y });
 
 export const SHIPS: ShipDef[] = [
   {
+    // a small dart with two swept fins
     id: "skiff", name: "Skiff", desc: "One of everything", unlockZone: 0,
-    slots: [
-      { type: "weapon", x: 208, y: 85 },
-      { type: "scanner", x: 150, y: 52 },
-      { type: "hull", x: 150, y: 118 },
-      { type: "engine", x: 70, y: 85 },
-    ],
-    outline: "M262,85 L210,48 L170,22 L110,22 L84,44 L40,52 L28,85 L40,118 L84,126 L110,148 L170,148 L210,122 Z",
+    slots: [S("weapon", 296, 140), S("scanner", 232, 140), S("hull", 168, 140), S("engine", 110, 140)],
+    outline:
+      "M380,140 L336,118 L256,106 L150,108 L100,96 L72,102 L84,140 L72,178 L100,184 L150,172 L256,174 L336,162 Z " +
+      "M226,108 L176,54 L146,54 L160,108 Z M226,172 L176,226 L146,226 L160,172 Z",
+    details: "M336,118 L336,162 M150,108 L150,172",
+    engines: [{ x: 74, y: 140 }],
   },
   {
+    // a hauler: central keel, two cargo pods on struts, sensor prongs up front
     id: "prospector", name: "Prospector", desc: "Economy: extra engines and scanners", unlockZone: 2,
     slots: [
-      { type: "scanner", x: 196, y: 58 },
-      { type: "scanner", x: 196, y: 112 },
-      { type: "hull", x: 138, y: 85 },
-      { type: "engine", x: 74, y: 52 },
-      { type: "engine", x: 74, y: 118 },
+      S("scanner", 244, 74), S("scanner", 244, 206), S("hull", 252, 140),
+      S("engine", 170, 74), S("engine", 170, 206),
     ],
-    outline: "M250,85 L236,40 L200,20 L56,20 L34,44 L34,126 L56,150 L200,150 L236,130 Z",
+    outline:
+      "M340,140 L316,110 L130,108 L104,120 L104,160 L130,172 L316,170 Z " +
+      "M140,50 H278 L298,64 V98 H140 Z M140,230 H278 L298,216 V182 H140 Z " +
+      "M196,98 H220 V182 H196 Z " +
+      "M316,120 L392,108 L398,120 L322,132 Z M316,160 L392,172 L398,160 L322,148 Z",
+    details: "M206,50 V98 M206,182 V230 M130,140 H316",
+    engines: [{ x: 140, y: 74 }, { x: 140, y: 206 }, { x: 104, y: 140 }],
   },
   {
+    // twin railgun booms either side of a narrow spine
     id: "lancer", name: "Lancer", desc: "Four weapon mounts", unlockZone: 3,
     slots: [
-      { type: "weapon", x: 220, y: 85 },
-      { type: "weapon", x: 166, y: 36 },
-      { type: "weapon", x: 166, y: 134 },
-      { type: "weapon", x: 166, y: 85 },
-      { type: "hull", x: 110, y: 85 },
-      { type: "engine", x: 64, y: 85 },
+      S("weapon", 340, 88), S("weapon", 262, 88), S("weapon", 340, 192), S("weapon", 262, 192),
+      S("hull", 206, 140), S("engine", 124, 140),
     ],
-    outline: "M268,85 L240,60 L208,60 L204,10 L132,10 L120,62 L44,66 L30,85 L44,104 L120,108 L132,160 L204,160 L208,110 L240,110 Z",
+    outline:
+      "M310,140 L284,116 L114,114 L84,124 L84,156 L114,166 L284,164 Z " +
+      "M222,64 H384 L428,88 L384,112 H222 L206,88 Z M222,168 H384 L428,192 L384,216 H222 L206,192 Z " +
+      "M226,106 H256 V174 H226 Z",
+    details: "M384,72 V104 M384,176 V208 M114,114 V166",
+    engines: [{ x: 86, y: 140 }, { x: 208, y: 88 }, { x: 208, y: 192 }],
   },
   {
+    // a fortress: thick keel, layered armour plates, ram prow
     id: "bulwark", name: "Bulwark", desc: "Three hull plates", unlockZone: 5,
     slots: [
-      { type: "weapon", x: 222, y: 85 },
-      { type: "hull", x: 164, y: 40 },
-      { type: "hull", x: 164, y: 85 },
-      { type: "hull", x: 164, y: 130 },
-      { type: "scanner", x: 108, y: 85 },
-      { type: "engine", x: 56, y: 85 },
+      S("weapon", 338, 140), S("hull", 264, 90), S("hull", 264, 140), S("hull", 264, 190),
+      S("scanner", 196, 140), S("engine", 128, 140),
     ],
-    outline: "M256,85 L236,50 L204,14 L120,10 L92,40 L36,56 L26,85 L36,114 L92,130 L120,160 L204,156 L236,120 Z",
+    outline:
+      "M372,140 L330,96 L300,62 L230,58 L200,72 L120,76 L96,104 L96,176 L120,204 L200,208 L230,222 L300,218 L330,184 Z " +
+      "M372,140 L414,126 L420,140 L414,154 Z " +
+      "M300,58 L322,30 L222,30 L206,58 Z M300,222 L322,250 L222,250 L206,222 Z",
+    details: "M230,58 V222 M300,62 V218 M120,76 V204",
+    engines: [{ x: 98, y: 112 }, { x: 98, y: 168 }],
   },
   {
+    // a long capital ship with a stepped superstructure and swept rear wings
     id: "dreadnought", name: "Dreadnought", desc: "Eight slots of heavy armament", unlockZone: 9,
     slots: [
-      { type: "weapon", x: 236, y: 85 },
-      { type: "weapon", x: 192, y: 40 },
-      { type: "weapon", x: 192, y: 130 },
-      { type: "hull", x: 144, y: 40 },
-      { type: "hull", x: 144, y: 85 },
-      { type: "hull", x: 144, y: 130 },
-      { type: "scanner", x: 96, y: 85 },
-      { type: "engine", x: 46, y: 85 },
+      S("weapon", 370, 140), S("weapon", 300, 116), S("weapon", 300, 164),
+      S("hull", 228, 92), S("hull", 228, 140), S("hull", 228, 188),
+      S("scanner", 158, 140), S("engine", 96, 140),
     ],
-    outline: "M272,85 L258,60 L226,56 L220,12 L112,8 L72,40 L18,54 L8,85 L18,116 L72,130 L112,162 L220,158 L226,114 L258,110 Z",
+    outline:
+      "M428,140 L400,122 L336,114 L326,92 L256,88 L246,64 L170,64 L158,96 L90,100 L66,122 L66,158 L90,180 " +
+      "L158,184 L170,216 L246,216 L256,192 L326,188 L336,166 L400,158 Z " +
+      "M170,64 L126,22 L102,22 L122,98 Z M170,216 L126,258 L102,258 L122,182 Z",
+    details: "M256,88 V192 M326,92 V188 M158,96 V184",
+    engines: [{ x: 68, y: 128 }, { x: 68, y: 152 }],
   },
   // researched at a Shipyard
   {
+    // a raider with forward-swept pincer wings
     id: "corsair", name: "Corsair", desc: "Six weapon mounts, thin hull", unlockZone: 0, tech: "corsair",
     slots: [
-      { type: "weapon", x: 228, y: 85 },
-      { type: "weapon", x: 182, y: 50 },
-      { type: "weapon", x: 182, y: 120 },
-      { type: "weapon", x: 136, y: 34 },
-      { type: "weapon", x: 136, y: 85 },
-      { type: "weapon", x: 136, y: 136 },
-      { type: "engine", x: 70, y: 85 },
+      S("weapon", 352, 140), S("weapon", 288, 140), S("weapon", 238, 80), S("weapon", 238, 200),
+      S("weapon", 306, 44), S("weapon", 306, 236), S("engine", 138, 140),
     ],
-    outline: "M270,85 L232,56 L204,40 L172,10 L108,10 L96,54 L40,62 L22,85 L40,108 L96,116 L108,160 L172,160 L204,130 L232,114 Z",
+    outline:
+      "M388,140 L340,118 L170,114 L118,122 L100,140 L118,158 L170,166 L340,162 Z " +
+      "M150,118 L190,74 L250,40 L312,16 L344,20 L334,46 L274,72 L230,108 L222,118 Z " +
+      "M150,162 L190,206 L250,240 L312,264 L344,260 L334,234 L274,208 L230,172 L222,162 Z",
+    details: "M170,114 V166 M340,118 V162",
+    engines: [{ x: 102, y: 140 }],
   },
   {
+    // a flat-top carrier: launch deck, offset command island, belly hangar
     id: "carrier", name: "Carrier", desc: "Ten balanced slots", unlockZone: 0, tech: "carrier",
     slots: [
-      { type: "weapon", x: 230, y: 85 },
-      { type: "weapon", x: 188, y: 40 },
-      { type: "weapon", x: 188, y: 130 },
-      { type: "hull", x: 140, y: 40 },
-      { type: "hull", x: 140, y: 85 },
-      { type: "hull", x: 140, y: 130 },
-      { type: "scanner", x: 92, y: 52 },
-      { type: "scanner", x: 92, y: 118 },
-      { type: "engine", x: 44, y: 60 },
-      { type: "engine", x: 44, y: 110 },
+      S("weapon", 352, 116), S("weapon", 352, 164), S("weapon", 292, 164),
+      S("hull", 292, 116), S("hull", 232, 116), S("hull", 232, 164),
+      S("scanner", 172, 116), S("scanner", 172, 164),
+      S("engine", 112, 116), S("engine", 112, 164),
     ],
-    outline: "M262,85 L246,46 L214,14 L66,12 L28,30 L14,58 L14,112 L28,140 L66,158 L214,156 L246,124 Z",
+    outline:
+      "M416,124 L388,92 L94,92 L74,106 L74,174 L94,188 L388,188 L416,156 Z " +
+      "M250,92 L264,54 L330,54 L344,92 Z " +
+      "M140,188 L152,220 L280,220 L292,188 Z",
+    details: "M94,140 H400 M264,54 V92 M330,54 V92",
+    engines: [{ x: 76, y: 116 }, { x: 76, y: 164 }],
   },
   {
+    // a living hull: curved body, dorsal fins, forked tail
     id: "leviathan", name: "Leviathan", desc: "Twelve slots, built to last", unlockZone: 0, tech: "leviathan",
     slots: [
-      { type: "weapon", x: 242, y: 85 },
-      { type: "weapon", x: 198, y: 36 },
-      { type: "weapon", x: 198, y: 85 },
-      { type: "weapon", x: 198, y: 134 },
-      { type: "hull", x: 150, y: 36 },
-      { type: "hull", x: 150, y: 85 },
-      { type: "hull", x: 150, y: 134 },
-      { type: "hull", x: 102, y: 36 },
-      { type: "hull", x: 102, y: 134 },
-      { type: "scanner", x: 102, y: 85 },
-      { type: "scanner", x: 54, y: 60 },
-      { type: "engine", x: 54, y: 110 },
+      S("weapon", 352, 116), S("weapon", 352, 164), S("weapon", 292, 92), S("weapon", 292, 188),
+      S("hull", 292, 140), S("hull", 232, 92), S("hull", 232, 140), S("hull", 232, 188), S("hull", 172, 140),
+      S("scanner", 172, 92), S("scanner", 172, 188), S("engine", 112, 140),
     ],
-    outline: "M272,85 L264,56 L230,8 L78,6 L34,28 L10,56 L6,85 L10,114 L34,142 L78,164 L230,162 L264,114 Z",
+    outline:
+      "M428,140 C404,94 336,62 240,58 C160,56 96,84 72,140 C96,196 160,224 240,222 C336,218 404,186 428,140 Z " +
+      "M196,62 C208,26 250,12 300,16 C276,32 266,48 264,62 Z M196,218 C208,254 250,268 300,264 C276,248 266,232 264,218 Z " +
+      "M84,118 L22,74 L44,140 L22,206 L84,162 Z",
+    details: "M200,66 C186,110 186,170 200,214 M264,62 C252,110 252,170 264,218 M324,74 C314,112 314,168 324,206",
+    engines: [{ x: 40, y: 140 }],
   },
 ];
 
