@@ -1,6 +1,9 @@
 "use client";
 
 import { useState } from "react";
+import {
+  CircleDashed, Cloud, CloudLightning, Disc3, FlipHorizontal2, Hourglass, Mountain, Orbit, Satellite, Snowflake, Sparkle, Sparkles, Sunset, Waves,
+} from "lucide-react";
 import { ArrowRight, CircleDot, Crosshair, Flame, Hammer, Lock, Minus, Plus, Radar, Shield, Skull, Wrench, Zap } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -85,11 +88,19 @@ export function ResearchPanel({ at, state, st, onAlloc }: {
   );
 }
 
+const SECTOR = 96;
+export const FLEET_W = 3 * SECTOR + 2 * 8 + 32 + 10;
+/** one icon per sector, in order */
+const ZONE_ICON = [
+  Mountain, Snowflake, Cloud, Skull, Satellite, CloudLightning, CircleDashed, Disc3,
+  Sparkles, Waves, Sparkle, Orbit, Flame, FlipHorizontal2, Sunset, Hourglass,
+];
+
 function StatCell({ icon: Icon, color, value, label }: { icon: typeof Shield; color: string; value: string; label: string }) {
   return (
     <div className="rounded-md border bg-muted/30 px-2 py-1.5" title={`${value} ${label}`}>
-      <p className="truncate font-mono text-[13px] font-medium">{value}</p>
-      <p className="mt-0.5 flex items-center gap-1 truncate text-[10px] text-muted-foreground">
+      <p className="font-mono text-[13px] font-medium whitespace-nowrap">{value}</p>
+      <p className="mt-0.5 flex items-center gap-1 text-[10px] whitespace-nowrap text-muted-foreground">
         <Icon className={cn("size-3 shrink-0", color)} />
         {label}
       </p>
@@ -109,7 +120,7 @@ export function FleetPanel({ at, state, st, onZone }: {
   const advancing = f.zone === f.maxZone && f.zone < ZONES.length - 1;
   const drop = state.lastDrop;
   return (
-    <Panel at={at}>
+    <Panel at={at} width={FLEET_W}>
       <CardHeader>
         <CardTitle>Fleet</CardTitle>
       </CardHeader>
@@ -143,21 +154,36 @@ export function FleetPanel({ at, state, st, onZone }: {
           />
         </div>
 
-        <div className="grid grid-cols-2 gap-1.5">
-          {/* unlocked sectors plus the next one */}
-          {ZONES.slice(0, f.maxZone + 2).map((zone, i) => (
-            <Button
-              key={zone.name}
-              size="xs"
-              variant={i === f.zone ? "default" : "outline"}
-              disabled={i > f.maxZone}
-              onClick={() => onZone(i)}
-              className="justify-start"
-            >
-              <span className="font-mono opacity-60">{i + 1}</span>
-              {i > f.maxZone ? "???" : zone.name}
-            </Button>
-          ))}
+        {/* unlocked sectors plus the next one; scrolls past 5 rows */}
+        <div
+          className="thin-scroll grid gap-2 overflow-x-hidden overflow-y-auto pr-1"
+          style={{ gridTemplateColumns: `repeat(3, ${SECTOR}px)`, maxHeight: 5 * SECTOR + 4 * 8 }}
+          data-no-pan
+          data-scroll
+        >
+          {ZONES.slice(0, f.maxZone + 2).map((zone, i) => {
+            const locked = i > f.maxZone;
+            const Icon = locked ? Lock : ZONE_ICON[i % ZONE_ICON.length];
+            return (
+              <button
+                key={zone.name}
+                type="button"
+                disabled={locked}
+                onClick={() => onZone(i)}
+                title={locked ? "Beat the previous sector" : `${zone.name}: ${zone.enemy}`}
+                className={cn(
+                  "relative flex flex-col items-center justify-center gap-1.5 rounded-lg border bg-card px-1.5 text-center transition-colors enabled:hover:bg-muted",
+                  i === f.zone && "border-foreground bg-primary text-primary-foreground enabled:hover:bg-primary/90",
+                  locked && "border-dashed text-muted-foreground",
+                )}
+                style={{ width: SECTOR, height: SECTOR }}
+              >
+                <span className="absolute top-1.5 left-2 font-mono text-[10px] opacity-60">{i + 1}</span>
+                <Icon className="size-7" strokeWidth={1.5} />
+                <span className="text-[11px] leading-tight font-medium">{locked ? "???" : zone.name}</span>
+              </button>
+            );
+          })}
         </div>
 
         {drop && (
