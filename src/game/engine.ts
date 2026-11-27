@@ -494,3 +494,25 @@ export function fmt(n: number): string {
   const v = n / 1000 ** tier;
   return `${v.toFixed(v < 10 ? 2 : v < 100 ? 1 : 0)}${SUFFIXES[tier]}`;
 }
+
+// ---------- dev ----------
+
+/** everything maxed: all upgrades, deep research, every sector, top gear (dev console only) */
+export function devMaxAll(s: GameState): GameState {
+  const levels = Object.fromEntries(NODES.map((n) => [n.id, n.max]));
+  const labs = Object.fromEntries(LABS.map((l) => [l.id, { level: 60, progress: 0, alloc: 0 }]));
+  const lastZone = ZONES.length - 1;
+  const inv: Record<string, number> = {};
+  for (const id of Object.keys(ITEM_MAP)) inv[itemKey(id, 15)] = 4;
+  const next: GameState = {
+    ...s,
+    levels,
+    labs,
+    energy: 1e30, matter: 1e25, dark: 1e12, darkTotal: 1e12, sing: 1e6, singTotal: 1e6, runEnergy: 1e30,
+    fleet: { ...s.fleet, zone: lastZone, maxZone: lastZone, kills: ZONES.map(() => 10), enemyHp: ZONES[lastZone].hp, hull: -1, downFor: 0 },
+    inv,
+    ship: "dreadnought",
+    equipped: emptySlots("dreadnought"),
+  };
+  return autoEquip(next);
+}

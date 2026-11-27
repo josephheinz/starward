@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Maximize, Minus, Plus, RotateCcw } from "lucide-react";
 import { CURRENCY_NAME, NODES, NODE_MAP, type Currency, type NodeDef } from "@/game/nodes";
 import {
-  BAL, allocate, applyTap, autoEquip, blackHole, forge, forgeAll, buy, canBuy, cost, darkGain, equip, fmt, isHinted, isUnlocked, load, lv,
+  BAL, allocate, applyTap, autoEquip, blackHole, devMaxAll, forge, forgeAll, buy, canBuy, cost, darkGain, equip, fmt, isHinted, isUnlocked, load, lv,
   newGame, save, setShip, setZone, singGain, unequip, stats, supernova, tick, wipe, type GameState,
 } from "@/game/engine";
 import { Button } from "@/components/ui/button";
@@ -102,6 +102,22 @@ export default function Game() {
       clearInterval(loop);
       clearInterval(autosave);
       window.removeEventListener("beforeunload", onHide);
+    };
+  }, []);
+
+  // dev console helpers: starward.maxAll(), starward.reset()
+  useEffect(() => {
+    if (process.env.NODE_ENV === "production") return;
+    const w = window as unknown as { starward?: object };
+    w.starward = {
+      maxAll: () => setState((s) => s && devMaxAll(s)),
+      reset: () => {
+        wipe();
+        setState(newGame());
+      },
+    };
+    return () => {
+      delete w.starward;
     };
   }, []);
 
