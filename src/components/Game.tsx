@@ -35,8 +35,8 @@ const SING_POS = pos({ x: -2, y: 10 });
 // side panels sit just outside the outermost columns, level with the node that unlocks them
 const RESEARCH_AT: Pt = { left: pos({ x: -4.7, y: 0 }).left - 300, top: pos({ x: 0, y: 2 }).top - 140 };
 const FLEET_AT: Pt = { left: pos({ x: 5.7, y: 0 }).left, top: pos({ x: 0, y: 4 }).top - 150 };
-const GEAR_AT: Pt = { left: FLEET_AT.left, top: FLEET_AT.top + 410 };
-const FORGE_AT: Pt = { left: GEAR_AT.left + PANEL_W + 24, top: GEAR_AT.top };
+// fleet, ship and forge flow in one stack from here so growing panels never overlap
+const FLEET_STACK_W = PANEL_W * 2 + 24;
 
 // one accent per currency, used sparingly
 const DOT: Record<Currency, string> = { energy: "bg-amber-300", matter: "bg-sky-400", dark: "bg-violet-400", sing: "bg-rose-400" };
@@ -175,7 +175,7 @@ export default function Game() {
   const fitPoints = [
     ...visible.map(pos), CORE_POS, MATTER_POS, ...(hasDark ? [DARK_POS] : []), ...(hasSing ? [SING_POS] : []),
     ...(hasLab ? [RESEARCH_AT, { left: RESEARCH_AT.left + PANEL_W, top: RESEARCH_AT.top + 420 }] : []),
-    ...(hasFleet ? [FLEET_AT, { left: FORGE_AT.left + PANEL_W, top: GEAR_AT.top + 480 }] : []),
+    ...(hasFleet ? [FLEET_AT, { left: FLEET_AT.left + FLEET_STACK_W, top: FLEET_AT.top + 1000 }] : []),
   ];
 
   const hov = hovered ? NODE_MAP[hovered] : null;
@@ -248,23 +248,23 @@ export default function Game() {
           <ResearchPanel at={RESEARCH_AT} state={state} st={st} onAlloc={(id, d) => setState((s) => s && allocate(s, id, d))} />
         )}
         {hasFleet && (
-          <>
-            <FleetPanel at={FLEET_AT} state={state} st={st} onZone={(z) => setState((s) => s && setZone(s, z))} />
-            <GearPanel
-              at={GEAR_AT}
+          <div className="absolute flex flex-col items-start gap-6" style={{ left: FLEET_AT.left, top: FLEET_AT.top }}>
+            <FleetPanel state={state} st={st} onZone={(z) => setState((s) => s && setZone(s, z))} />
+            <div className="flex items-start gap-6">
+              <GearPanel
               state={state}
               onEquip={(id, i) => setState((s) => s && equip(s, id, i))}
               onUnequip={(i) => setState((s) => s && unequip(s, i))}
               onShip={(id) => setState((s) => s && setShip(s, id))}
               onAuto={() => setState((s) => s && autoEquip(s))}
             />
-            <ForgePanel
-              at={FORGE_AT}
-              state={state}
-              onForge={(key, n) => setState((s) => s && forge(s, key, n))}
-              onForgeAll={() => setState((s) => s && forgeAll(s))}
-            />
-          </>
+              <ForgePanel
+                state={state}
+                onForge={(key, n) => setState((s) => s && forge(s, key, n))}
+                onForgeAll={() => setState((s) => s && forgeAll(s))}
+              />
+            </div>
+          </div>
         )}
 
         {/* upgrades */}

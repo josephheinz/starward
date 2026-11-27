@@ -18,9 +18,14 @@ type At = { left: number; top: number };
 
 export const PANEL_W = 300;
 
-function Panel({ at, className, children }: { at: At; className?: string; children: React.ReactNode }) {
+/** a card on the canvas: absolutely placed when `at` is given, otherwise it flows in its container */
+function Panel({ at, className, children }: { at?: At; className?: string; children: React.ReactNode }) {
   return (
-    <Card size="sm" className={cn("absolute shadow-lg", className)} style={{ left: at.left, top: at.top, width: PANEL_W }}>
+    <Card
+      size="sm"
+      className={cn("shadow-lg", at && "absolute", className)}
+      style={{ ...(at && { left: at.left, top: at.top }), width: PANEL_W }}
+    >
       {children}
     </Card>
   );
@@ -79,7 +84,7 @@ export function ResearchPanel({ at, state, st, onAlloc }: {
 }
 
 export function FleetPanel({ at, state, st, onZone }: {
-  at: At;
+  at?: At;
   state: GameState;
   st: Stats;
   onZone: (zone: number) => void;
@@ -245,7 +250,7 @@ const storedKeys = (state: GameState) =>
     });
 
 export function GearPanel({ at, state, onEquip, onUnequip, onShip, onAuto }: {
-  at: At;
+  at?: At;
   state: GameState;
   onEquip: (key: string, index?: number) => void;
   onUnequip: (index: number) => void;
@@ -333,7 +338,7 @@ export function GearPanel({ at, state, onEquip, onUnequip, onShip, onAuto }: {
             <span className="font-mono">{stored.reduce((a, k) => a + state.inv[k], 0)}</span>
           </div>
           {stored.length ? (
-            <div className="grid max-h-[124px] grid-cols-5 gap-3 overflow-y-auto p-2" data-scroll>
+            <div className="thin-scroll grid max-h-[172px] grid-cols-5 gap-x-2 gap-y-3 overflow-x-hidden overflow-y-auto p-2" data-scroll>
               {stored.map((key) => (
                 <ItemSquare key={key} itemKey={key} count={state.inv[key]} onClick={() => onEquip(key)} />
               ))}
@@ -348,7 +353,7 @@ export function GearPanel({ at, state, onEquip, onUnequip, onShip, onAuto }: {
 }
 
 export function ForgePanel({ at, state, onForge, onForgeAll }: {
-  at: At;
+  at?: At;
   state: GameState;
   onForge: (key: string, times: number) => void;
   onForgeAll: () => void;
@@ -361,7 +366,7 @@ export function ForgePanel({ at, state, onForge, onForgeAll }: {
   const anyPairs = Object.keys(state.inv).some((k) => canForge(state, k));
   const cap = itemCap(state);
   return (
-    <Panel at={at} className="w-auto">
+    <Panel at={at}>
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
           <Hammer className="size-4" /> Forge
