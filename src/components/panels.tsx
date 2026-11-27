@@ -150,14 +150,21 @@ const statText = (def: ItemDef, level: number) => {
 };
 
 const SLOT_ICON: Record<Slot, typeof Crosshair> = { weapon: Crosshair, hull: Shield, engine: Flame, scanner: Radar };
-/** border color by item level; 5 and up share the top color */
+/** border color by item level: one per level to 5, then one per Stellar Forge step (2 levels); top tiers glow */
 const LEVEL_BORDER = [
-  "border-zinc-500 text-zinc-300",
-  "border-emerald-400 text-emerald-300",
-  "border-sky-400 text-sky-300",
-  "border-violet-400 text-violet-300",
-  "border-amber-300 text-amber-200",
+  "border-zinc-500 text-zinc-300", // 1
+  "border-emerald-400 text-emerald-300", // 2
+  "border-sky-400 text-sky-300", // 3
+  "border-violet-400 text-violet-300", // 4
+  "border-amber-300 text-amber-200", // 5
+  "border-orange-500 text-orange-300", // 6-7
+  "border-rose-500 text-rose-300", // 8-9
+  "border-fuchsia-400 text-fuchsia-300", // 10-11
+  "border-cyan-300 text-cyan-200 shadow-[0_0_10px_-1px] shadow-cyan-300/70", // 12-13
+  "border-white text-white shadow-[0_0_12px_0px] shadow-white/70", // 14-15
 ];
+const borderFor = (level: number) => LEVEL_BORDER[level <= 5 ? level - 1 : Math.min(9, 5 + Math.floor((level - 6) / 2))];
+
 /** each stat gets its own corner and color; a stack count sits in the opposite corner */
 const STAT_BADGE: Record<ItemDef["stat"], { corner: string; opposite: string; color: string }> = {
   attack: { corner: "-top-1.5 -right-1.5", opposite: "bottom-0.5 left-1", color: "bg-rose-500 text-white" },
@@ -190,7 +197,7 @@ function ItemSquare({ itemKey: key, count, onClick, draggable = true, ghost }: {
       }}
       className={cn(
         "relative flex shrink-0 items-center justify-center rounded-md border-2 bg-card transition-colors hover:bg-muted",
-        LEVEL_BORDER[Math.min(level, LEVEL_BORDER.length) - 1],
+        borderFor(level),
         ghost && "opacity-50",
       )}
       style={{ width: SQ, height: SQ }}
