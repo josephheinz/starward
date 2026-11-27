@@ -4,6 +4,21 @@ import {
   itemLevel, itemValue, type Slot,
 } from "./content";
 
+/** pacing knobs, checked with scripts/sim.ts */
+export const BAL = {
+  /** energy ×(1 + darkTotal)^exp; Afterglow adds per level */
+  darkBonusExp: 0.25,
+  afterglowExp: 0.02,
+  /** dark gain = (runEnergy / darkBase)^darkExp */
+  darkBase: 1e8,
+  darkExp: 0.4,
+  /** singularity gain = (darkTotal / singBase)^singExp */
+  singBase: 1e5,
+  singExp: 0.35,
+  labGrowth: 1.12,
+  offlineCapS: 8 * 3600,
+};
+
 export type LabState = { level: number; progress: number; alloc: number };
 
 export type Fleet = {
@@ -19,11 +34,16 @@ export type Fleet = {
 export type GameState = {
   energy: number;
   matter: number;
+  /** dark matter: earned on Supernova, reset on Black Hole */
   dark: number;
   darkTotal: number;
+  /** singularities: earned on Black Hole, never reset */
+  sing: number;
+  singTotal: number;
   runEnergy: number;
   levels: Record<string, number>;
   supernovas: number;
+  blackHoles: number;
   labs: Record<string, LabState>;
   fleet: Fleet;
   /** copies owned per item id */
@@ -34,15 +54,15 @@ export type GameState = {
   lastTick: number;
 };
 
-const SAVE_KEY = "starward-save-v1";
-const OFFLINE_CAP_S = 8 * 3600;
+const SAVE_KEY = "starward-save-v2";
 
 const newLabs = () => Object.fromEntries(LABS.map((l) => [l.id, { level: 0, progress: 0, alloc: 0 }]));
 const newFleet = (): Fleet => ({ zone: 0, maxZone: 0, kills: ZONES.map(() => 0), enemyHp: ZONES[0].hp, hull: -1, downFor: 0 });
 
 export function newGame(): GameState {
   return {
-    energy: 0, matter: 0, dark: 0, darkTotal: 0, runEnergy: 0, levels: {}, supernovas: 0,
+    energy: 0, matter: 0, dark: 0, darkTotal: 0, sing: 0, singTotal: 0, runEnergy: 0,
+    levels: {}, supernovas: 0, blackHoles: 0,
     labs: newLabs(), fleet: newFleet(), items: {}, equipped: {}, lastDrop: null, lastTick: Date.now(),
   };
 }
@@ -50,7 +70,11 @@ export function newGame(): GameState {
 export const lv = (s: GameState, id: string) => s.levels[id] ?? 0;
 export const labLevel = (s: GameState, id: string) => s.labs[id]?.level ?? 0;
 export const labMult = (s: GameState, id: string) => 1 + LABS.find((l) => l.id === id)!.per * labLevel(s, id);
-export const labTime = (baseTime: number, level: number) => baseTime * 1.15 ** level;
+export const labTime = (baseTime: number, level: number) => baseTime * BAL.labGrowth ** level;
+export const labUnlocked = (s: GameState, id: string) => {
+  const def = LABS.find((l) => l.id === id)!;
+  return !def.unlock || lv(s, def.unlock) > 0;
+};
 
 function gear(s: GameState, stat: "attack" | "hull" | "energy" | "matter") {
   let total = 0;
@@ -65,28 +89,30 @@ function gear(s: GameState, stat: "attack" | "hull" | "energy" | "matter") {
 
 export function stats(s: GameState) {
   const l = (id: string) => lv(s, id);
-  const base = l("ignition") + l("cells") * 2 * 2 ** l("dyson") + l("fusion") * 15 + l("pulsar") * 150;
-  const darkBonus = 1 + (l("afterglow") ? 0.15 : 0.1) * s.darkTotal;
-  const wellBoost = 1 + 0.3 * l("well") * Math.log10(1 + s.matter);
+  const base = l("ignition") + l("cells") * 2 * 2 ** l("dyson") + l("fusion") * 20 + l("pulsar") * 250;
+  const darkBonus = (1 + s.darkTotal) ** (BAL.darkBonusExp + BAL.afterglowExp * l("afterglow"));
+  const wellBoost = 1 + 0.25 * l("well") * Math.log10(1 + s.matter);
+  const global = 1.5 ** l("darkenergy") * darkBonus * 3 ** l("inflation");
   const mult =
-    1.5 ** l("magnetar") * 2 ** l("exotic") * wellBoost * 2 ** l("darkenergy") * darkBonus *
-    labMult(s, "fusion") * (1 + gear(s, "energy") / 100);
+    1.5 ** l("magnetar") * 1.6 ** l("exotic") * wellBoost * global * labMult(s, "fusion") * (1 + gear(s, "energy") / 100);
   const energyPerSec = base * mult;
-  const tap =
-    ((1 + l("flare")) * 2 ** l("darkenergy") * darkBonus * labMult(s, "optics") + energyPerSec * 0.02 * l("corona")) *
-    3 ** l("burst");
+  // Burst scales only the base tap; Corona adds a slice of passive income on top
+  const tap = (1 + l("flare")) * global * labMult(s, "optics") * 2 ** l("burst") + energyPerSec * 0.005 * l("corona");
   const matterPerSec =
-    (0.5 * l("accretion") + l("miner")) * 2 ** l("comet") * 3 ** l("darkflow") * labMult(s, "synthesis") *
+    (0.5 * l("accretion") + l("miner")) * 1.6 ** l("comet") * 1.5 ** l("darkflow") * labMult(s, "synthesis") *
     (1 + gear(s, "matter") / 100);
-  const attack = (5 + gear(s, "attack")) * labMult(s, "weapons") * 1.5 ** l("cannons");
-  const maxHull = (50 + gear(s, "hull")) * labMult(s, "shields") * 1.5 ** l("plating");
-  const power = (l("lab") ? 5 : 0) + 3 * l("capacitor") + 5 * l("darkreactor");
+  const fleetMult = 1.4 ** l("armada") * 2 ** l("spaghetti");
+  const attack = (5 + gear(s, "attack")) * labMult(s, "weapons") * 1.3 ** l("cannons") * 1.4 ** l("targeting") * fleetMult;
+  const maxHull = (50 + gear(s, "hull")) * labMult(s, "shields") * 1.3 ** l("plating") * fleetMult;
+  const power = (l("lab") ? 5 : 0) + 2 * l("capacitor") + 3 * l("darkreactor");
   const powerUsed = LABS.reduce((a, lab) => a + (s.labs[lab.id]?.alloc ?? 0), 0);
   return {
-    energyPerSec, tap, matterPerSec, mult, darkBonus,
-    autoTaps: 2 * l("autopilot"),
-    attack, maxHull, regen: maxHull * 0.04,
+    energyPerSec, tap, matterPerSec, darkBonus,
+    autoTaps: l("autopilot"),
+    attack, maxHull, regen: maxHull * 0.03 * 1.4 ** l("nanobots"),
     power, powerUsed,
+    researchSpeed: 2 ** l("dilation"),
+    dropMult: labMult(s, "salvage"),
   };
 }
 
@@ -95,13 +121,15 @@ export function stats(s: GameState) {
 export const cost = (n: NodeDef, level: number) => Math.ceil(n.baseCost * n.growth ** level);
 
 export function isUnlocked(s: GameState, n: NodeDef) {
-  if (n.id === "remnant") return s.darkTotal > 0;
+  if (n.id === "remnant") return s.darkTotal > 0 || lv(s, "singcore") > 0;
+  if (n.id === "singcore") return s.singTotal > 0;
   return n.requires.every((r) => lv(s, r) > 0);
 }
 
 /** some, but not all, prerequisites met: show as a hint */
 export function isHinted(s: GameState, n: NodeDef) {
   if (n.id === "remnant") return lv(s, "collapse") > 0;
+  if (n.id === "singcore") return lv(s, "horizon") > 0;
   return n.requires.some((r) => lv(s, r) > 0);
 }
 
@@ -117,14 +145,20 @@ export function buy(s: GameState, id: string, maxTimes = 1): GameState {
     const level = lv(next, id);
     next = { ...next, [n.currency]: next[n.currency] - cost(n, level), levels: { ...next.levels, [id]: level + 1 } };
   }
-  if (id === "remnant" && lv(next, "remnant")) next = withRemnant(next);
-  return next;
+  return withStarters(next);
 }
 
-const withRemnant = (s: GameState): GameState => ({
-  ...s,
-  levels: { ...s.levels, ignition: 1, accretion: 1, lab: 1 },
-});
+/** starter nodes granted by Remnant and Singularity */
+function withStarters(s: GameState): GameState {
+  const levels = { ...s.levels };
+  if (levels.singcore && !levels.remnant) levels.remnant = 1;
+  if (levels.remnant) {
+    levels.ignition ||= 1;
+    levels.accretion ||= 1;
+    levels.lab ||= 1;
+  }
+  return { ...s, levels };
+}
 
 export function applyTap(s: GameState): GameState {
   const g = stats(s).tap;
@@ -135,6 +169,7 @@ export function applyTap(s: GameState): GameState {
 
 /** change a lab's power by delta, limited by free power */
 export function allocate(s: GameState, id: string, delta: number): GameState {
+  if (!labUnlocked(s, id)) return s;
   const st = stats(s);
   const lab = s.labs[id];
   const free = st.power - st.powerUsed;
@@ -142,18 +177,19 @@ export function allocate(s: GameState, id: string, delta: number): GameState {
   return { ...s, labs: { ...s.labs, [id]: { ...lab, alloc } } };
 }
 
-function tickLabs(s: GameState, dt: number): Record<string, LabState> {
+function tickLabs(s: GameState, dt: number, speed: number): Record<string, LabState> {
   const labs = { ...s.labs };
   for (const def of LABS) {
     const lab = labs[def.id];
     if (!lab.alloc) continue;
+    const rate = lab.alloc * speed;
     let { level, progress } = lab;
     let t = dt;
     // fill across several levels if dt is large
     while (t > 0) {
-      const need = (1 - progress) * labTime(def.baseTime, level) / lab.alloc;
+      const need = ((1 - progress) * labTime(def.baseTime, level)) / rate;
       if (t < need) {
-        progress += (t * lab.alloc) / labTime(def.baseTime, level);
+        progress += (t * rate) / labTime(def.baseTime, level);
         break;
       }
       t -= need;
@@ -172,18 +208,17 @@ export function setZone(s: GameState, zone: number): GameState {
   return { ...s, fleet: { ...s.fleet, zone, enemyHp: ZONES[zone].hp } };
 }
 
-function rollDrop(s: GameState, zone: number): GameState {
+function rollDrop(s: GameState, zone: number, dropMult: number): GameState {
   const z = ZONES[zone];
-  if (Math.random() >= z.drop) return s;
+  if (Math.random() >= z.drop * dropMult) return s;
   const id = z.drops[Math.floor(Math.random() * z.drops.length)];
   const copies = (s.items[id] ?? 0) + 1;
-  const level = itemLevel(copies);
   const slot = ITEM_MAP[id].slot;
   return {
     ...s,
     items: { ...s.items, [id]: copies },
     equipped: s.equipped[slot] ? s.equipped : { ...s.equipped, [slot]: id },
-    lastDrop: { id, level, ttl: 6 },
+    lastDrop: { id, level: itemLevel(copies), ttl: 6 },
   };
 }
 
@@ -211,7 +246,7 @@ function tickFleet(s: GameState, dt: number, st: ReturnType<typeof stats>): Game
       runEnergy: next.runEnergy + z.energy,
       matter: next.matter + z.matter,
     };
-    next = rollDrop(next, f.zone);
+    next = rollDrop(next, f.zone, st.dropMult);
   } else if (f.hull <= 0) {
     f.hull = 0;
     f.downFor = RESPAWN_S;
@@ -230,7 +265,7 @@ export function tick(s: GameState, dt: number): GameState {
     energy: s.energy + energyGain,
     runEnergy: s.runEnergy + energyGain,
     matter: s.matter + st.matterPerSec * dt,
-    labs: tickLabs(s, dt),
+    labs: tickLabs(s, dt, st.researchSpeed),
     lastDrop: s.lastDrop && s.lastDrop.ttl > dt ? { ...s.lastDrop, ttl: s.lastDrop.ttl - dt } : null,
   };
   return tickFleet(next, dt, st);
@@ -238,37 +273,75 @@ export function tick(s: GameState, dt: number): GameState {
 
 /** simulate elapsed time in chunks so multipliers ramp */
 export function advance(s: GameState, seconds: number): GameState {
-  const total = Math.min(seconds, OFFLINE_CAP_S);
+  const total = Math.min(seconds, BAL.offlineCapS);
   const steps = Math.min(400, Math.max(1, Math.ceil(total)));
   let next = s;
   for (let i = 0; i < steps; i++) next = tick(next, total / steps);
   return next;
 }
 
-// ---------- supernova ----------
+// ---------- prestige ----------
 
 export function darkGain(s: GameState) {
   if (!lv(s, "collapse")) return 0;
-  return Math.floor(Math.sqrt(s.runEnergy / 1e6) * 1.5 ** lv(s, "echo"));
+  const mult = 1.2 ** lv(s, "echo") * 1.5 ** lv(s, "hawking") * labMult(s, "astrometrics");
+  return Math.floor((s.runEnergy / BAL.darkBase) ** BAL.darkExp * mult);
 }
 
-/** resets energy, matter, non-dark upgrades and research; keeps dark matter, gear and sector progress */
+const keepLayers = (s: GameState, layers: string[]) => {
+  const kept: Record<string, number> = {};
+  for (const n of NODES) if (layers.includes(n.layer) && s.levels[n.id]) kept[n.id] = s.levels[n.id];
+  return kept;
+};
+
+/** resets the run; keeps dark and singularity layers, gear and sector progress */
 export function supernova(s: GameState): GameState {
   const gain = darkGain(s);
   if (gain < 1) return s;
-  const kept: Record<string, number> = {};
-  for (const n of NODES) if (n.permanent && s.levels[n.id]) kept[n.id] = s.levels[n.id];
-  const fresh: GameState = {
+  const keepLabs = lv(s, "primordial") > 0;
+  return withStarters({
     ...newGame(),
     dark: s.dark + gain,
     darkTotal: s.darkTotal + gain,
+    sing: s.sing,
+    singTotal: s.singTotal,
     supernovas: s.supernovas + 1,
-    levels: kept,
+    blackHoles: s.blackHoles,
+    levels: keepLayers(s, ["dark", "sing"]),
+    labs: keepLabs ? s.labs : newLabs(),
     items: s.items,
     equipped: s.equipped,
     fleet: { ...newFleet(), zone: s.fleet.zone, maxZone: s.fleet.maxZone, kills: s.fleet.kills, enemyHp: ZONES[s.fleet.zone].hp },
-  };
-  return kept.remnant ? withRemnant(fresh) : fresh;
+  });
+}
+
+export function singGain(s: GameState) {
+  if (!lv(s, "horizon")) return 0;
+  return Math.floor((s.darkTotal / BAL.singBase) ** BAL.singExp);
+}
+
+/** resets dark matter too; keeps singularity layer, plus gear and sectors with Wormhole */
+export function blackHole(s: GameState): GameState {
+  const gain = singGain(s);
+  if (gain < 1) return s;
+  const wormhole = lv(s, "wormhole") > 0;
+  const fresh = newGame();
+  return withStarters({
+    ...fresh,
+    dark: lv(s, "singcore") ? 10 : 0,
+    darkTotal: lv(s, "singcore") ? 10 : 0,
+    sing: s.sing + gain,
+    singTotal: s.singTotal + gain,
+    supernovas: s.supernovas,
+    blackHoles: s.blackHoles + 1,
+    levels: keepLayers(s, ["sing"]),
+    labs: lv(s, "primordial") ? s.labs : fresh.labs,
+    items: wormhole ? s.items : {},
+    equipped: wormhole ? s.equipped : {},
+    fleet: wormhole
+      ? { ...fresh.fleet, zone: s.fleet.zone, maxZone: s.fleet.maxZone, kills: s.fleet.kills, enemyHp: ZONES[s.fleet.zone].hp }
+      : fresh.fleet,
+  });
 }
 
 export const equip = (s: GameState, id: string): GameState => ({
@@ -292,7 +365,7 @@ export function load(): GameState {
       ...base,
       ...parsed,
       labs: { ...base.labs, ...parsed.labs },
-      fleet: { ...base.fleet, ...parsed.fleet },
+      fleet: { ...base.fleet, ...parsed.fleet, kills: ZONES.map((_, i) => parsed.fleet?.kills?.[i] ?? 0) },
     };
     return { ...advance(s, (Date.now() - s.lastTick) / 1000), lastTick: Date.now() };
   } catch {

@@ -1,0 +1,100 @@
+// Headless pacing check: a greedy bot plays the game and logs milestones.
+// Run: npx tsx scripts/sim.ts [hours] [taps/s] [minutes of tapping]
+import { NODES } from "../src/game/nodes";
+import { ITEM_MAP, LABS, SLOTS, ZONES, itemLevel, itemValue } from "../src/game/content";
+import {
+  allocate, applyTap, blackHole, buy, canBuy, cost, darkGain, equip, labUnlocked, lv, newGame, setZone,
+  singGain, stats, supernova, tick, type GameState,
+} from "../src/game/engine";
+
+const HOURS = Number(process.argv[2] ?? 24);
+const TAPS = Number(process.argv[3] ?? 2);
+/** stop tapping after this many minutes (default: never) */
+const TAP_MIN = Number(process.argv[4] ?? Infinity);
+const DT = 1;
+
+let s: GameState = newGame();
+const fmtT = (t: number) => `${Math.floor(t / 3600)}h${String(Math.floor((t % 3600) / 60)).padStart(2, "0")}m`;
+const seen = new Set<string>();
+const mark = (t: number, key: string, msg = key) => {
+  if (seen.has(key)) return;
+  seen.add(key);
+  console.log(`${fmtT(t).padStart(7)}  ${msg}`);
+};
+
+/** highest unlocked zone the fleet can beat without dying */
+function bestZone(st: ReturnType<typeof stats>) {
+  let best = 0;
+  for (let i = 0; i <= s.fleet.maxZone; i++) {
+    const z = ZONES[i];
+    const ttk = z.hp / st.attack;
+    if ((z.atk - st.regen) * ttk < st.maxHull) best = i;
+  }
+  return best;
+}
+
+const PRESTIGE = new Set(["collapse", "horizon"]);
+let novasThisLog = 0;
+
+for (let t = 0; t < HOURS * 3600; t += DT) {
+  if (t < TAP_MIN * 60) for (let i = 0; i < TAPS * DT; i++) s = applyTap(s);
+
+  // buy the upgrade that costs the smallest share of its currency, repeatedly
+  for (let guard = 0; guard < 300; guard++) {
+    const options = NODES.filter((n) => !(PRESTIGE.has(n.id) && lv(s, n.id))).filter((n) => canBuy(s, n));
+    if (!options.length) break;
+    options.sort((a, b) => cost(a, lv(s, a.id)) / (s[a.currency] + 1) - cost(b, lv(s, b.id)) / (s[b.currency] + 1));
+    s = buy(s, options[0].id);
+  }
+
+  // spread research power evenly over unlocked labs
+  const st = stats(s);
+  const open = LABS.filter((l) => labUnlocked(s, l.id));
+  for (let free = st.power - st.powerUsed, i = 0; free > 0; i = (i + 1) % open.length, free--) s = allocate(s, open[i].id, 1);
+
+  // best gear per slot
+  for (const slot of SLOTS) {
+    const owned = Object.keys(s.items).filter((id) => ITEM_MAP[id].slot === slot);
+    owned.sort((a, b) => itemValue(ITEM_MAP[b], itemLevel(s.items[b])) - itemValue(ITEM_MAP[a], itemLevel(s.items[a])));
+    if (owned[0] && s.equipped[slot] !== owned[0]) s = equip(s, owned[0]);
+  }
+
+  if (lv(s, "hangar")) {
+    const z = bestZone(st);
+    if (s.fleet.zone !== z) s = setZone(s, z);
+  }
+
+  // prestige when it would at least grow the layer's total by half
+  const sg = singGain(s);
+  if (sg >= 1 && sg >= 0.5 * s.singTotal) {
+    mark(t, `bh${s.blackHoles + 1}`, `BLACK HOLE #${s.blackHoles + 1}: +${sg} sing (total ${s.singTotal + sg})`);
+    s = blackHole(s);
+  }
+  const dg = darkGain(s);
+  if (dg >= 1 && dg >= 0.5 * s.darkTotal) {
+    if (s.supernovas < 5) mark(t, `nova${s.supernovas + 1}`, `supernova #${s.supernovas + 1}: +${dg} dark (total ${s.darkTotal + dg})`);
+    novasThisLog++;
+    s = supernova(s);
+  }
+
+  s = tick(s, DT);
+
+  if (lv(s, "lab")) mark(t, "lab", "research lab");
+  if (lv(s, "hangar")) mark(t, "hangar", "hangar");
+  if (lv(s, "collapse")) mark(t, "collapse", "collapse bought");
+  if (lv(s, "observatory")) mark(t, "observatory", "observatory");
+  if (lv(s, "horizon")) mark(t, "horizon", "event horizon bought");
+  for (let i = 1; i < ZONES.length; i++) if (s.fleet.maxZone >= i) mark(t, `zone${i}`, `sector ${i + 1} unlocked`);
+  for (const layer of ["run", "dark", "sing"] as const) {
+    const ns = NODES.filter((n) => n.layer === layer);
+    if (ns.every((n) => lv(s, n.id) >= n.max)) mark(t, `max-${layer}`, `all ${layer} nodes maxed`);
+  }
+  if (t % 3600 === 0 && t > 0) {
+    const maxed = NODES.filter((n) => lv(s, n.id) >= n.max).length;
+    console.log(
+      `${fmtT(t).padStart(7)}  · e/s ${stats(s).energyPerSec.toExponential(1)}  dark ${s.darkTotal}  sing ${s.singTotal}  ` +
+        `zone ${s.fleet.maxZone + 1}  novas +${novasThisLog}  maxed ${maxed}/${NODES.length}`,
+    );
+    novasThisLog = 0;
+  }
+}

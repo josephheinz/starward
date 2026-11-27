@@ -1,4 +1,14 @@
-export type Currency = "energy" | "matter" | "dark";
+export type Currency = "energy" | "matter" | "dark" | "sing";
+
+export const CURRENCY_NAME: Record<Currency, string> = {
+  energy: "energy",
+  matter: "matter",
+  dark: "dark matter",
+  sing: "singularities",
+};
+
+/** which prestige layer survives a node: run nodes reset on Supernova, dark on Black Hole, sing never */
+export type Layer = "run" | "dark" | "sing";
 
 export type NodeDef = {
   id: string;
@@ -12,52 +22,71 @@ export type NodeDef = {
   /** grid cell: x = column (0 = center), y = row (0 = core); integers only */
   x: number;
   y: number;
-  /** dark matter nodes survive a Supernova */
-  permanent?: boolean;
+  layer: Layer;
 };
 
-export const NODES: NodeDef[] = [
+type Def = Omit<NodeDef, "layer"> & { layer?: Layer };
+
+const DEFS: Def[] = [
   { id: "ignition", name: "Ignition", desc: "+1 energy/s", currency: "energy", baseCost: 10, growth: 1, max: 1, requires: [], x: 0, y: 1 },
 
+  // research
+  { id: "lab", name: "Research Lab", desc: "Unlocks research. 5 power to assign", currency: "energy", baseCost: 100, growth: 1, max: 1, requires: ["ignition"], x: -4, y: 2 },
+  { id: "capacitor", name: "Capacitor", desc: "+2 research power", currency: "matter", baseCost: 60, growth: 1.9, max: 25, requires: ["lab"], x: -4, y: 3 },
+  { id: "observatory", name: "Observatory", desc: "Unlocks Astrometrics research", currency: "matter", baseCost: 2e5, growth: 1, max: 1, requires: ["capacitor"], x: -4, y: 4 },
+  { id: "salvage", name: "Salvage Bay", desc: "Unlocks Salvage research", currency: "matter", baseCost: 5e6, growth: 1, max: 1, requires: ["observatory"], x: -4, y: 5 },
+
   // tapping
-  { id: "flare", name: "Solar Flare", desc: "+1 energy per tap", currency: "energy", baseCost: 15, growth: 1.5, max: 15, requires: ["ignition"], x: -2, y: 2 },
-  { id: "corona", name: "Corona", desc: "Taps also give 2% of energy/s", currency: "energy", baseCost: 300, growth: 2.2, max: 10, requires: ["flare"], x: -2, y: 3 },
-  { id: "burst", name: "Flare Burst", desc: "Tap value ×3", currency: "energy", baseCost: 4000, growth: 25, max: 4, requires: ["corona"], x: -2, y: 4 },
+  { id: "flare", name: "Solar Flare", desc: "+1 energy per tap", currency: "energy", baseCost: 15, growth: 1.35, max: 100, requires: ["ignition"], x: -2, y: 2 },
+  { id: "corona", name: "Corona", desc: "Taps also give 0.5% of energy/s", currency: "energy", baseCost: 500, growth: 2.4, max: 20, requires: ["flare"], x: -2, y: 3 },
+  { id: "burst", name: "Flare Burst", desc: "Tap value ×2", currency: "energy", baseCost: 1e4, growth: 15, max: 15, requires: ["corona"], x: -2, y: 4 },
 
   // passive energy
-  { id: "cells", name: "Photon Cells", desc: "+2 energy/s", currency: "energy", baseCost: 25, growth: 1.15, max: 40, requires: ["ignition"], x: 0, y: 2 },
-  { id: "dyson", name: "Dyson Ring", desc: "Photon Cells ×2", currency: "energy", baseCost: 600, growth: 12, max: 4, requires: ["cells"], x: -1, y: 3 },
-  { id: "fusion", name: "Fusion Core", desc: "+15 energy/s", currency: "energy", baseCost: 1200, growth: 1.17, max: 30, requires: ["cells"], x: 0, y: 3 },
-  { id: "magnetar", name: "Magnetar", desc: "Energy/s ×1.5", currency: "energy", baseCost: 2e4, growth: 7, max: 6, requires: ["fusion"], x: 0, y: 4 },
-  { id: "pulsar", name: "Pulsar", desc: "+150 energy/s", currency: "energy", baseCost: 6e4, growth: 1.2, max: 30, requires: ["magnetar"], x: 0, y: 5 },
+  { id: "cells", name: "Photon Cells", desc: "+2 energy/s", currency: "energy", baseCost: 25, growth: 1.14, max: 200, requires: ["ignition"], x: 0, y: 2 },
+  { id: "dyson", name: "Dyson Ring", desc: "Photon Cells ×2", currency: "energy", baseCost: 1000, growth: 14, max: 15, requires: ["cells"], x: -1, y: 3 },
+  { id: "fusion", name: "Fusion Core", desc: "+20 energy/s", currency: "energy", baseCost: 2000, growth: 1.16, max: 200, requires: ["cells"], x: 0, y: 3 },
+  { id: "magnetar", name: "Magnetar", desc: "Energy/s ×1.5", currency: "energy", baseCost: 5e4, growth: 8, max: 30, requires: ["fusion"], x: 0, y: 4 },
+  { id: "pulsar", name: "Pulsar", desc: "+250 energy/s", currency: "energy", baseCost: 2e5, growth: 1.18, max: 200, requires: ["magnetar"], x: 0, y: 5 },
 
   // matter
-  { id: "accretion", name: "Accretion", desc: "Gather matter: +0.5/s", currency: "energy", baseCost: 150, growth: 1, max: 1, requires: ["ignition"], x: 2, y: 2 },
-  { id: "miner", name: "Asteroid Miner", desc: "+1 matter/s", currency: "matter", baseCost: 10, growth: 1.2, max: 40, requires: ["accretion"], x: 2, y: 3 },
-  { id: "well", name: "Gravity Well", desc: "Energy/s ×(1 + 0.3·log₁₀ matter)", currency: "matter", baseCost: 60, growth: 3.5, max: 6, requires: ["miner"], x: 1, y: 4 },
-  { id: "comet", name: "Comet Harvest", desc: "Matter/s ×2", currency: "matter", baseCost: 250, growth: 6, max: 5, requires: ["miner"], x: 2, y: 4 },
-  { id: "exotic", name: "Exotic Matter", desc: "Energy/s ×2", currency: "matter", baseCost: 5000, growth: 10, max: 4, requires: ["comet"], x: 2, y: 5 },
-
-  // research lab
-  { id: "lab", name: "Research Lab", desc: "Unlocks research. 5 power to assign", currency: "energy", baseCost: 60, growth: 1, max: 1, requires: ["ignition"], x: -4, y: 2 },
-  { id: "capacitor", name: "Capacitor", desc: "+3 research power", currency: "matter", baseCost: 40, growth: 2.4, max: 10, requires: ["lab"], x: -4, y: 3 },
+  { id: "accretion", name: "Accretion", desc: "Gather matter: +0.5/s", currency: "energy", baseCost: 250, growth: 1, max: 1, requires: ["ignition"], x: 2, y: 2 },
+  { id: "miner", name: "Asteroid Miner", desc: "+1 matter/s", currency: "matter", baseCost: 10, growth: 1.17, max: 200, requires: ["accretion"], x: 2, y: 3 },
+  { id: "well", name: "Gravity Well", desc: "Energy/s ×(1 + 0.25·log₁₀ matter)", currency: "matter", baseCost: 100, growth: 4, max: 20, requires: ["miner"], x: 1, y: 4 },
+  { id: "comet", name: "Comet Harvest", desc: "Matter/s ×1.6", currency: "matter", baseCost: 400, growth: 8, max: 25, requires: ["miner"], x: 2, y: 4 },
+  { id: "exotic", name: "Exotic Matter", desc: "Energy/s ×1.6", currency: "matter", baseCost: 2e4, growth: 12, max: 25, requires: ["comet"], x: 2, y: 5 },
 
   // fleet
-  { id: "hangar", name: "Hangar", desc: "Unlocks your fleet and sectors", currency: "energy", baseCost: 2500, growth: 1, max: 1, requires: ["miner"], x: 4, y: 4 },
-  { id: "cannons", name: "Rail Cannons", desc: "Fleet attack ×1.5", currency: "matter", baseCost: 200, growth: 4, max: 8, requires: ["hangar"], x: 4, y: 5 },
-  { id: "plating", name: "Plating", desc: "Fleet hull ×1.5", currency: "matter", baseCost: 200, growth: 4, max: 8, requires: ["hangar"], x: 5, y: 5 },
+  { id: "hangar", name: "Hangar", desc: "Unlocks your fleet and sectors", currency: "energy", baseCost: 1e4, growth: 1, max: 1, requires: ["miner"], x: 4, y: 4 },
+  { id: "cannons", name: "Rail Cannons", desc: "Fleet attack ×1.3", currency: "matter", baseCost: 300, growth: 4, max: 40, requires: ["hangar"], x: 4, y: 5 },
+  { id: "plating", name: "Plating", desc: "Fleet hull ×1.3", currency: "matter", baseCost: 300, growth: 4, max: 40, requires: ["hangar"], x: 5, y: 5 },
+  { id: "targeting", name: "Targeting", desc: "Fleet attack ×1.4", currency: "energy", baseCost: 1e8, growth: 20, max: 25, requires: ["cannons"], x: 4, y: 6 },
+  { id: "nanobots", name: "Nanobots", desc: "Hull regen ×1.4", currency: "energy", baseCost: 1e8, growth: 20, max: 25, requires: ["plating"], x: 5, y: 6 },
 
   // supernova
-  { id: "collapse", name: "Collapse", desc: "Unlocks Supernova: reset for dark matter", currency: "energy", baseCost: 5e5, growth: 1, max: 1, requires: ["pulsar", "well"], x: 0, y: 6 },
+  { id: "collapse", name: "Collapse", desc: "Unlocks Supernova: reset for dark matter", currency: "energy", baseCost: 1e8, growth: 1, max: 1, requires: ["pulsar", "well"], x: 0, y: 6 },
 
-  // dark matter (permanent)
-  { id: "remnant", name: "Remnant", desc: "Start each run with Ignition, Accretion and Research Lab", currency: "dark", baseCost: 1, growth: 1, max: 1, requires: [], x: 0, y: 7, permanent: true },
-  { id: "darkenergy", name: "Dark Energy", desc: "All energy ×2", currency: "dark", baseCost: 1, growth: 2.2, max: 12, requires: ["remnant"], x: -1, y: 8, permanent: true },
-  { id: "autopilot", name: "Autopilot", desc: "Auto-tap 2×/s", currency: "dark", baseCost: 2, growth: 1.8, max: 10, requires: ["remnant"], x: 1, y: 8, permanent: true },
-  { id: "darkflow", name: "Dark Flow", desc: "Matter/s ×3", currency: "dark", baseCost: 3, growth: 2.5, max: 8, requires: ["darkenergy"], x: -2, y: 9, permanent: true },
-  { id: "darkreactor", name: "Dark Reactor", desc: "+5 research power", currency: "dark", baseCost: 2, growth: 2, max: 10, requires: ["darkenergy"], x: -1, y: 9, permanent: true },
-  { id: "echo", name: "Echo", desc: "Dark matter from Supernova ×1.5", currency: "dark", baseCost: 5, growth: 3, max: 8, requires: ["darkenergy", "autopilot"], x: 0, y: 9, permanent: true },
-  { id: "afterglow", name: "Afterglow", desc: "Each dark matter ever earned: +15% energy (was +10%)", currency: "dark", baseCost: 20, growth: 1, max: 1, requires: ["autopilot"], x: 2, y: 9, permanent: true },
+  // dark matter (kept through Supernova)
+  { id: "remnant", name: "Remnant", desc: "Start each run with Ignition, Accretion and Research Lab", currency: "dark", baseCost: 1, growth: 1, max: 1, requires: [], x: 0, y: 7, layer: "dark" },
+  { id: "darkenergy", name: "Dark Energy", desc: "All energy ×1.5", currency: "dark", baseCost: 2, growth: 4, max: 40, requires: ["remnant"], x: -1, y: 8, layer: "dark" },
+  { id: "autopilot", name: "Autopilot", desc: "Auto-tap once more per second", currency: "dark", baseCost: 3, growth: 1.9, max: 20, requires: ["remnant"], x: 1, y: 8, layer: "dark" },
+  { id: "darkflow", name: "Dark Flow", desc: "Matter/s ×1.5", currency: "dark", baseCost: 5, growth: 4, max: 40, requires: ["darkenergy"], x: -2, y: 9, layer: "dark" },
+  { id: "darkreactor", name: "Dark Reactor", desc: "+3 research power", currency: "dark", baseCost: 4, growth: 2, max: 30, requires: ["darkenergy"], x: -1, y: 9, layer: "dark" },
+  { id: "echo", name: "Echo", desc: "Dark matter from Supernova ×1.2", currency: "dark", baseCost: 10, growth: 6, max: 25, requires: ["darkenergy", "autopilot"], x: 0, y: 9, layer: "dark" },
+  { id: "afterglow", name: "Afterglow", desc: "Dark matter's energy bonus grows faster", currency: "dark", baseCost: 50, growth: 8, max: 5, requires: ["autopilot"], x: 2, y: 9, layer: "dark" },
+  { id: "armada", name: "Dark Armada", desc: "Fleet attack and hull ×1.4", currency: "dark", baseCost: 25, growth: 5, max: 30, requires: ["autopilot"], x: 3, y: 9, layer: "dark" },
+
+  // black hole
+  { id: "horizon", name: "Event Horizon", desc: "Unlocks Black Hole: reset dark matter for singularities", currency: "dark", baseCost: 1e6, growth: 1, max: 1, requires: ["echo"], x: 0, y: 10, layer: "dark" },
+
+  // singularities (never reset)
+  { id: "singcore", name: "Singularity", desc: "Start each cycle with Remnant and 10 dark matter", currency: "sing", baseCost: 1, growth: 1, max: 1, requires: [], x: 0, y: 11, layer: "sing" },
+  { id: "inflation", name: "Inflation", desc: "All energy ×3", currency: "sing", baseCost: 1, growth: 4, max: 15, requires: ["singcore"], x: -2, y: 12, layer: "sing" },
+  { id: "hawking", name: "Hawking Radiation", desc: "Dark matter from Supernova ×1.5", currency: "sing", baseCost: 2, growth: 3, max: 15, requires: ["singcore"], x: -1, y: 12, layer: "sing" },
+  { id: "dilation", name: "Time Dilation", desc: "Research speed ×2", currency: "sing", baseCost: 2, growth: 3, max: 10, requires: ["singcore"], x: 0, y: 12, layer: "sing" },
+  { id: "spaghetti", name: "Tidal Forces", desc: "Fleet attack and hull ×2", currency: "sing", baseCost: 2, growth: 3, max: 15, requires: ["singcore"], x: 1, y: 12, layer: "sing" },
+  { id: "primordial", name: "Primordial", desc: "Research levels survive Supernova", currency: "sing", baseCost: 5, growth: 1, max: 1, requires: ["singcore"], x: 2, y: 12, layer: "sing" },
+  { id: "wormhole", name: "Wormhole", desc: "Gear and sector progress survive Black Hole", currency: "sing", baseCost: 10, growth: 1, max: 1, requires: ["dilation"], x: 0, y: 13, layer: "sing" },
 ];
 
+export const NODES: NodeDef[] = DEFS.map((d) => ({ layer: "run", ...d }));
 export const NODE_MAP: Record<string, NodeDef> = Object.fromEntries(NODES.map((n) => [n.id, n]));

@@ -2,10 +2,10 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Maximize, Minus, Plus, RotateCcw } from "lucide-react";
-import { NODES, NODE_MAP, type Currency, type NodeDef } from "@/game/nodes";
+import { CURRENCY_NAME, NODES, NODE_MAP, type Currency, type NodeDef } from "@/game/nodes";
 import {
-  allocate, applyTap, buy, canBuy, cost, darkGain, equip, fmt, isHinted, isUnlocked, load, lv,
-  newGame, save, setZone, stats, supernova, tick, wipe, type GameState,
+  BAL, allocate, applyTap, blackHole, buy, canBuy, cost, darkGain, equip, fmt, isHinted, isUnlocked, load, lv,
+  newGame, save, setZone, singGain, stats, supernova, tick, wipe, type GameState,
 } from "@/game/engine";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -31,18 +31,20 @@ const pos = (n: { x: number; y: number }): Pt => ({ left: (n.x + 6) * COL, top: 
 const CORE_POS = pos({ x: 0, y: -0.2 });
 const MATTER_POS = pos({ x: 4, y: 2 });
 const DARK_POS = pos({ x: -2, y: 6 });
+const SING_POS = pos({ x: -2, y: 10 });
 // side panels sit just outside the outermost columns, level with the node that unlocks them
 const RESEARCH_AT: Pt = { left: pos({ x: -4.7, y: 0 }).left - 300, top: pos({ x: 0, y: 2 }).top - 140 };
 const FLEET_AT: Pt = { left: pos({ x: 5.7, y: 0 }).left, top: pos({ x: 0, y: 4 }).top - 150 };
 const GEAR_AT: Pt = { left: FLEET_AT.left, top: FLEET_AT.top + 410 };
 
 // one accent per currency, used sparingly
-const DOT: Record<Currency, string> = { energy: "bg-amber-300", matter: "bg-sky-400", dark: "bg-violet-400" };
-const LINE: Record<Currency, string> = { energy: "#fcd34d", matter: "#38bdf8", dark: "#a78bfa" };
+const DOT: Record<Currency, string> = { energy: "bg-amber-300", matter: "bg-sky-400", dark: "bg-violet-400", sing: "bg-rose-400" };
+const LINE: Record<Currency, string> = { energy: "#fcd34d", matter: "#38bdf8", dark: "#a78bfa", sing: "#fb7185" };
 const RING: Record<Currency, string> = {
   energy: "border-amber-300/60 shadow-[0_0_40px_-8px] shadow-amber-300/50",
   matter: "border-sky-400/60 shadow-[0_0_32px_-8px] shadow-sky-400/50",
   dark: "border-violet-400/60 shadow-[0_0_32px_-8px] shadow-violet-400/50",
+  sing: "border-rose-400/60 shadow-[0_0_32px_-8px] shadow-rose-400/50",
 };
 
 // core near the bottom center at 100%
@@ -75,7 +77,8 @@ export default function Game() {
   const [state, setState] = useState<GameState | null>(null);
   const [hovered, setHovered] = useState<string | null>(null);
   const [pops, setPops] = useState<Pop[]>([]);
-  const [confirm, setConfirm] = useState<"nova" | "wipe" | null>(null);
+  /** "wipe" or the id of a prestige node */
+  const [confirm, setConfirm] = useState<string | null>(null);
   const stateRef = useRef<GameState | null>(null);
   const { ref: canvasRef, view, zoom, reset } = usePanZoom(startView);
 
@@ -117,23 +120,43 @@ export default function Game() {
 
   const st = stats(state);
   const dark = darkGain(state);
+  const sing = singGain(state);
   const visible = NODES.filter((n) => isUnlocked(state, n) || isHinted(state, n));
   const novaReady = lv(state, "collapse") > 0;
+  const holeReady = lv(state, "horizon") > 0;
   const hasMatter = lv(state, "accretion") > 0;
   const hasDark = novaReady || state.darkTotal > 0;
+  const hasSing = holeReady || state.singTotal > 0;
+
+  // once bought, these nodes become their prestige button
+  const PRESTIGE: Record<string, { label: string; gain: number; currency: Currency; need: string; resets: string; run: (s: GameState) => GameState }> = {
+    collapse: {
+      label: "Supernova", gain: dark, currency: "dark", run: supernova,
+      need: `Needs ${fmt(BAL.darkBase)} energy earned this run.`,
+      resets: "Energy, matter, research and normal upgrades reset. Dark matter, dark and singularity upgrades, gear and sectors stay.",
+    },
+    horizon: {
+      label: "Black Hole", gain: sing, currency: "sing", run: blackHole,
+      need: `Needs ${fmt(BAL.singBase)} dark matter earned this cycle.`,
+      resets: "Everything a Supernova resets, plus dark matter and dark upgrades. Singularity upgrades stay; gear and sectors stay only with Wormhole.",
+    },
+  };
+  const prestigeOf = (n: NodeDef) => (lv(state, n.id) > 0 ? PRESTIGE[n.id] : undefined);
+  const pending = confirm && confirm !== "wipe" ? PRESTIGE[confirm] : null;
   const hasLab = lv(state, "lab") > 0;
   const hasFleet = lv(state, "hangar") > 0;
 
   const onNode = (n: NodeDef, max: boolean) => {
-    if (n.id === "collapse" && novaReady) {
-      if (dark >= 1) setConfirm("nova");
+    const p = prestigeOf(n);
+    if (p) {
+      if (p.gain >= 1) setConfirm(n.id);
       return;
     }
     setState((s) => s && buy(s, n.id, max ? 1000 : 1));
   };
 
   const fitPoints = [
-    ...visible.map(pos), CORE_POS, MATTER_POS,
+    ...visible.map(pos), CORE_POS, MATTER_POS, ...(hasDark ? [DARK_POS] : []), ...(hasSing ? [SING_POS] : []),
     ...(hasLab ? [RESEARCH_AT, { left: RESEARCH_AT.left + PANEL_W, top: RESEARCH_AT.top + 420 }] : []),
     ...(hasFleet ? [FLEET_AT, { left: GEAR_AT.left + PANEL_W, top: GEAR_AT.top + 260 }] : []),
   ];
@@ -158,6 +181,8 @@ export default function Game() {
           {hasMatter && link(straight(pos(NODE_MAP.accretion), MATTER_POS), "matter")}
           {novaReady && link(straight(pos(NODE_MAP.collapse), DARK_POS), "dark")}
           {state.darkTotal > 0 && link(straight(pos(NODE_MAP.collapse), pos(NODE_MAP.remnant)), "dark")}
+          {holeReady && link(straight(pos(NODE_MAP.horizon), SING_POS), "sing")}
+          {state.singTotal > 0 && link(straight(pos(NODE_MAP.horizon), pos(NODE_MAP.singcore)), "sing")}
           {hasLab && link(straight(pos(NODE_MAP.lab), { left: RESEARCH_AT.left + PANEL_W, top: pos(NODE_MAP.lab).top }), "energy", 2)}
           {hasFleet && link(straight(pos(NODE_MAP.hangar), { left: FLEET_AT.left, top: pos(NODE_MAP.hangar).top }), "matter", 2)}
           {visible.flatMap((n) =>
@@ -195,6 +220,11 @@ export default function Game() {
             {dark > 0 && <span className="text-[10px] text-muted-foreground">nova +{fmt(dark)}</span>}
           </Resource>
         )}
+        {hasSing && (
+          <Resource at={SING_POS} size={RES} currency="sing" value={state.sing}>
+            {sing > 0 && <span className="text-[10px] text-muted-foreground">hole +{fmt(sing)}</span>}
+          </Resource>
+        )}
 
         {/* systems */}
         {hasLab && (
@@ -212,8 +242,8 @@ export default function Game() {
           const { left, top } = pos(n);
           const unlocked = isUnlocked(state, n);
           const level = lv(state, n.id);
-          const isNova = n.id === "collapse" && novaReady;
-          const afford = isNova ? dark >= 1 : canBuy(state, n);
+          const p = prestigeOf(n);
+          const afford = p ? p.gain >= 1 : canBuy(state, n);
           return (
             <button
               key={n.id}
@@ -224,14 +254,14 @@ export default function Game() {
                 "absolute flex flex-col items-center justify-center gap-0.5 rounded-full border bg-card px-2 text-card-foreground shadow-xs transition-colors outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50",
                 !unlocked && "border-dashed bg-background/60 text-muted-foreground",
                 afford && "border-foreground/50",
-                isNova && RING.dark,
+                p && RING[p.currency],
               )}
               style={{ left: left - NODE / 2, top: top - NODE / 2, width: NODE, height: NODE }}
             >
-              {afford && <span className={cn("absolute top-2 right-3 size-1.5 rounded-full", DOT[isNova ? "dark" : n.currency])} />}
-              <span className="text-[11px] leading-tight font-medium">{isNova ? "Supernova" : unlocked ? n.name : "?"}</span>
-              {isNova ? (
-                <span className="font-mono text-[10px] text-violet-300">+{dark} dark</span>
+              {afford && <span className={cn("absolute top-2 right-3 size-1.5 rounded-full", DOT[p ? p.currency : n.currency])} />}
+              <span className="text-[11px] leading-tight font-medium">{p ? p.label : unlocked ? n.name : "?"}</span>
+              {p ? (
+                <span className="font-mono text-[10px] text-muted-foreground">+{fmt(p.gain)}</span>
               ) : (
                 unlocked && (
                   <>
@@ -259,10 +289,10 @@ export default function Game() {
                 {isUnlocked(state, hov) ? hov.name : "???"}
               </CardTitle>
               <CardDescription>
-                {hov.id === "collapse" && novaReady
-                  ? dark >= 1
-                    ? `Click to go supernova for ${dark} dark matter. Keeps dark upgrades, gear and sectors.`
-                    : "Supernova needs 1M energy earned this run."
+                {prestigeOf(hov)
+                  ? prestigeOf(hov)!.gain >= 1
+                    ? `Click for +${fmt(prestigeOf(hov)!.gain)} ${CURRENCY_NAME[prestigeOf(hov)!.currency]}. ${prestigeOf(hov)!.resets}`
+                    : prestigeOf(hov)!.need
                   : isUnlocked(state, hov)
                     ? hov.desc
                     : `Requires ${hov.requires.map((r) => NODE_MAP[r].name).join(" + ")}`}
@@ -270,9 +300,9 @@ export default function Game() {
               <CardAction>
                 <Badge variant="secondary" className="font-mono">{lv(state, hov.id)}/{hov.max}</Badge>
               </CardAction>
-              {isUnlocked(state, hov) && lv(state, hov.id) < hov.max && (
+              {isUnlocked(state, hov) && !prestigeOf(hov) && lv(state, hov.id) < hov.max && (
                 <p className="col-span-full font-mono text-xs text-muted-foreground">
-                  {fmt(cost(hov, lv(state, hov.id)))} {hov.currency}
+                  {fmt(cost(hov, lv(state, hov.id)))} {CURRENCY_NAME[hov.currency]}
                   {hov.max > 1 && " · shift-click buys max"}
                 </p>
               )}
@@ -300,11 +330,10 @@ export default function Game() {
       <AlertDialog open={confirm !== null} onOpenChange={(o) => !o && setConfirm(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>{confirm === "nova" ? `Supernova for ${dark} dark matter?` : "Wipe save?"}</AlertDialogTitle>
-            <AlertDialogDescription>
-              {confirm === "nova"
-                ? "Energy, matter, research and normal upgrades reset. Dark matter, dark upgrades, gear and sector progress stay."
-                : "All progress is deleted. This can't be undone."}
+            <AlertDialogTitle>
+              {pending ? `${pending.label} for ${fmt(pending.gain)} ${CURRENCY_NAME[pending.currency]}?` : "Wipe save?"}
+            </AlertDialogTitle>
+            <AlertDialogDescription>{pending ? pending.resets : "All progress is deleted. This can't be undone."}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -312,7 +341,7 @@ export default function Game() {
             <Button
               variant={confirm === "wipe" ? "destructive" : "default"}
               onClick={() => {
-                if (confirm === "nova") setState((s) => s && supernova(s));
+                if (pending) setState((s) => s && pending.run(s));
                 else {
                   wipe();
                   setState(newGame());
@@ -320,7 +349,7 @@ export default function Game() {
                 setConfirm(null);
               }}
             >
-              {confirm === "nova" ? "Supernova" : "Wipe"}
+              {pending ? pending.label : "Wipe"}
             </Button>
           </AlertDialogFooter>
         </AlertDialogContent>

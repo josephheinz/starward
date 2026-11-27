@@ -7,7 +7,7 @@ import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle }
 import { Progress } from "@/components/ui/progress";
 import { cn } from "@/lib/utils";
 import { ITEM_MAP, KILLS_TO_ADVANCE, LABS, SLOTS, ZONES, itemLevel, itemValue, type ItemDef } from "@/game/content";
-import { fmt, labMult, type GameState, type stats } from "@/game/engine";
+import { fmt, labMult, labUnlocked, type GameState, type stats } from "@/game/engine";
 
 type Stats = ReturnType<typeof stats>;
 type At = { left: number; top: number };
@@ -46,7 +46,7 @@ export function ResearchPanel({ at, state, st, onAlloc }: {
         </CardAction>
       </CardHeader>
       <CardContent className="space-y-3">
-        {LABS.map((def) => {
+        {LABS.filter((def) => labUnlocked(state, def.id)).map((def) => {
           const lab = state.labs[def.id];
           return (
             <div key={def.id} className="space-y-1.5">
@@ -113,7 +113,8 @@ export function FleetPanel({ at, state, st, onZone }: {
         </div>
 
         <div className="grid grid-cols-2 gap-1.5">
-          {ZONES.map((zone, i) => (
+          {/* unlocked sectors plus the next one */}
+          {ZONES.slice(0, f.maxZone + 2).map((zone, i) => (
             <Button
               key={zone.name}
               size="xs"

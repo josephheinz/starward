@@ -1,14 +1,16 @@
 // Research projects, sectors and gear.
 
-export type LabDef = { id: string; name: string; desc: string; per: number; baseTime: number };
+export type LabDef = { id: string; name: string; desc: string; per: number; baseTime: number; unlock?: string };
 
-/** each level multiplies its stat by (1 + per·level); one power fills a level in baseTime·1.15^level s */
+/** each level multiplies its stat by (1 + per·level); one power fills a level in baseTime·1.12^level s */
 export const LABS: LabDef[] = [
-  { id: "fusion", name: "Fusion", desc: "energy/s", per: 0.1, baseTime: 5 },
-  { id: "optics", name: "Optics", desc: "tap value", per: 0.15, baseTime: 4 },
-  { id: "synthesis", name: "Synthesis", desc: "matter/s", per: 0.1, baseTime: 12 },
-  { id: "weapons", name: "Weapons", desc: "fleet attack", per: 0.1, baseTime: 8 },
-  { id: "shields", name: "Shields", desc: "fleet hull", per: 0.1, baseTime: 8 },
+  { id: "fusion", name: "Fusion", desc: "energy/s", per: 0.1, baseTime: 8 },
+  { id: "optics", name: "Optics", desc: "tap value", per: 0.15, baseTime: 6 },
+  { id: "synthesis", name: "Synthesis", desc: "matter/s", per: 0.1, baseTime: 15 },
+  { id: "weapons", name: "Weapons", desc: "fleet attack", per: 0.1, baseTime: 12 },
+  { id: "shields", name: "Shields", desc: "fleet hull", per: 0.1, baseTime: 12 },
+  { id: "astrometrics", name: "Astrometrics", desc: "dark matter", per: 0.03, baseTime: 60, unlock: "observatory" },
+  { id: "salvage", name: "Salvage", desc: "drop chance", per: 0.02, baseTime: 90, unlock: "salvage" },
 ];
 
 export type Slot = "weapon" | "hull" | "engine" | "scanner";
@@ -40,10 +42,25 @@ export const ITEMS: ItemDef[] = [
   { id: "voidlens", name: "Void Lens", slot: "scanner", stat: "matter", base: 100 },
   { id: "horizon", name: "Horizon Lance", slot: "weapon", stat: "attack", base: 2.5e5 },
   { id: "eventdrive", name: "Event Drive", slot: "engine", stat: "energy", base: 250 },
+  // deep sectors
+  { id: "wraithhull", name: "Wraith Shell", slot: "hull", stat: "hull", base: 5e6 },
+  { id: "quasarscan", name: "Quasar Array", slot: "scanner", stat: "matter", base: 300 },
+  { id: "tidalgun", name: "Tidal Driver", slot: "weapon", stat: "attack", base: 1e7 },
+  { id: "gravdrive", name: "Graviton Drive", slot: "engine", stat: "energy", base: 700 },
+  { id: "archonplate", name: "Archon Plate", slot: "hull", stat: "hull", base: 3e8 },
+  { id: "ringcutter", name: "Ringcutter", slot: "weapon", stat: "attack", base: 6e8 },
+  { id: "cinderscan", name: "Cinder Lens", slot: "scanner", stat: "matter", base: 900 },
+  { id: "titanhull", name: "Titan Hull", slot: "hull", stat: "hull", base: 2e10 },
+  { id: "mirrorgun", name: "Mirror Cannon", slot: "weapon", stat: "attack", base: 4e10 },
+  { id: "mirrordrive", name: "Mirror Drive", slot: "engine", stat: "energy", base: 2000 },
+  { id: "heraldplate", name: "Herald Aegis", slot: "hull", stat: "hull", base: 1.5e12 },
+  { id: "lastscan", name: "Last Light Array", slot: "scanner", stat: "matter", base: 2500 },
+  { id: "unmaker", name: "Unmaker", slot: "weapon", stat: "attack", base: 3e12 },
+  { id: "timedrive", name: "Chronal Drive", slot: "engine", stat: "energy", base: 6000 },
 ];
 
 export const ITEM_MAP: Record<string, ItemDef> = Object.fromEntries(ITEMS.map((i) => [i.id, i]));
-export const MAX_ITEM_LEVEL = 10;
+export const MAX_ITEM_LEVEL = 15;
 
 /** items store copies; level L needs L(L-1)/2 + 1 copies (1, 2, 4, 7, 11, ...) */
 export const itemLevel = (copies: number) =>
@@ -64,14 +81,22 @@ export type ZoneDef = {
 };
 
 export const ZONES: ZoneDef[] = [
-  { name: "Asteroid Belt", enemy: "Mining Drone", hp: 30, atk: 2, energy: 25, matter: 1, drop: 0.12, drops: ["laser", "scrap"] },
-  { name: "Kuiper Drift", enemy: "Scavenger", hp: 250, atk: 12, energy: 250, matter: 8, drop: 0.12, drops: ["ion", "icescan", "laser"] },
-  { name: "Nebula Edge", enemy: "Corsair", hp: 2500, atk: 90, energy: 3000, matter: 60, drop: 0.18, drops: ["lance", "nebshield"] },
-  { name: "Pirate Reach", enemy: "Raider Captain", hp: 3e4, atk: 700, energy: 4e4, matter: 500, drop: 0.15, drops: ["cannon", "warp"] },
-  { name: "Dead Station", enemy: "Sentinel", hp: 4e5, atk: 6000, energy: 6e5, matter: 4000, drop: 0.12, drops: ["armor", "deepscan"] },
-  { name: "Ion Storm", enemy: "Storm Warden", hp: 6e6, atk: 6e4, energy: 1e7, matter: 4e4, drop: 0.1, drops: ["storm", "ioncannon"] },
-  { name: "Black Rim", enemy: "Leviathan", hp: 1e8, atk: 7e5, energy: 2e8, matter: 4e5, drop: 0.08, drops: ["bulwark", "voidlens"] },
-  { name: "Singularity", enemy: "Star Eater", hp: 2e9, atk: 1e7, energy: 5e9, matter: 5e6, drop: 0.06, drops: ["horizon", "eventdrive"] },
+  { name: "Asteroid Belt", enemy: "Mining Drone", hp: 30, atk: 2, energy: 25, matter: 1, drop: 0.1, drops: ["laser", "scrap"] },
+  { name: "Kuiper Drift", enemy: "Scavenger", hp: 300, atk: 14, energy: 300, matter: 8, drop: 0.1, drops: ["ion", "icescan", "laser"] },
+  { name: "Nebula Edge", enemy: "Corsair", hp: 4000, atk: 110, energy: 4000, matter: 60, drop: 0.1, drops: ["lance", "nebshield"] },
+  { name: "Pirate Reach", enemy: "Raider Captain", hp: 6e4, atk: 900, energy: 6e4, matter: 500, drop: 0.09, drops: ["cannon", "warp"] },
+  { name: "Dead Station", enemy: "Sentinel", hp: 1e6, atk: 9000, energy: 1e6, matter: 4000, drop: 0.08, drops: ["armor", "deepscan"] },
+  { name: "Ion Storm", enemy: "Storm Warden", hp: 2e7, atk: 1e5, energy: 2e7, matter: 4e4, drop: 0.07, drops: ["storm", "ioncannon"] },
+  { name: "Black Rim", enemy: "Leviathan", hp: 4e8, atk: 1.2e6, energy: 4e8, matter: 4e5, drop: 0.06, drops: ["bulwark", "voidlens"] },
+  { name: "Singularity", enemy: "Star Eater", hp: 1e10, atk: 1.5e7, energy: 1e10, matter: 5e6, drop: 0.05, drops: ["horizon", "eventdrive"] },
+  { name: "Quasar Fringe", enemy: "Pulse Wraith", hp: 3e11, atk: 2e8, energy: 3e11, matter: 6e7, drop: 0.05, drops: ["wraithhull", "quasarscan"] },
+  { name: "Graviton Sea", enemy: "Tidal Maw", hp: 1e13, atk: 3e9, energy: 1e13, matter: 8e8, drop: 0.045, drops: ["tidalgun", "gravdrive"] },
+  { name: "Pale Cluster", enemy: "Archon", hp: 4e14, atk: 4e10, energy: 4e14, matter: 1e10, drop: 0.04, drops: ["archonplate"] },
+  { name: "Shattered Ring", enemy: "Ringbreaker", hp: 1.5e16, atk: 6e11, energy: 1.5e16, matter: 1.2e11, drop: 0.04, drops: ["ringcutter", "cinderscan"] },
+  { name: "Ember Void", enemy: "Cinder Titan", hp: 6e17, atk: 8e12, energy: 6e17, matter: 1.5e12, drop: 0.035, drops: ["titanhull"] },
+  { name: "Mirror Expanse", enemy: "Reflector", hp: 2.5e19, atk: 1.2e14, energy: 2.5e19, matter: 2e13, drop: 0.03, drops: ["mirrorgun", "mirrordrive"] },
+  { name: "Last Light", enemy: "Herald", hp: 1e21, atk: 1.6e15, energy: 1e21, matter: 2.5e14, drop: 0.03, drops: ["heraldplate", "lastscan"] },
+  { name: "Edge of Time", enemy: "The Unmade", hp: 5e22, atk: 2.5e16, energy: 5e22, matter: 3e15, drop: 0.025, drops: ["unmaker", "timedrive"] },
 ];
 
 export const KILLS_TO_ADVANCE = 10;
