@@ -5,7 +5,7 @@ import { Maximize, Minus, Plus, RotateCcw } from "lucide-react";
 import { CURRENCY_NAME, NODES, NODE_MAP, type Currency, type NodeDef } from "@/game/nodes";
 import {
   BAL, allocate, applyTap, autoEquip, blackHole, devMaxAll, forge, forgeAll, buy, canBuy, cost, darkGain, equip, fmt, isHinted, isUnlocked, load, lv,
-  newGame, save, setShip, setZone, entropyGain, unequip, stats, supernova, tick, wipe, type GameState,
+  newGame, save, scan, colonize, startBuild, civUnlocked, setShip, setZone, entropyGain, unequip, stats, supernova, tick, wipe, type GameState,
 } from "@/game/engine";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -17,6 +17,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { cn } from "@/lib/utils";
 import { usePanZoom, type View } from "./usePanZoom";
+import { StarMap, STAR_MAP_H, STAR_MAP_W } from "./StarMap";
 import { FleetPanel, ForgePanel, GearPanel, PANEL_W, ResearchPanel } from "./panels";
 
 const COL = 130;
@@ -36,16 +37,20 @@ const ENTROPY_POS = pos({ x: -2, y: 10 });
 const RESEARCH_AT: Pt = { left: pos({ x: -4.7, y: 0 }).left - 300, top: pos({ x: 0, y: 2 }).top - 140 };
 const FLEET_AT: Pt = { left: pos({ x: 5.7, y: 0 }).left, top: pos({ x: 0, y: 4 }).top - 150 };
 // fleet, ship and forge flow in one stack from here so growing panels never overlap
+// star map sits left of the entropy branch, level with Star Charts
+const STAR_AT: Pt = { left: pos({ x: -4.3, y: 0 }).left - STAR_MAP_W, top: pos({ x: 0, y: 16.5 }).top };
 const FLEET_STACK_W = PANEL_W * 2 + 24;
 
 // one accent per currency, used sparingly
-const DOT: Record<Currency, string> = { energy: "bg-amber-300", matter: "bg-sky-400", dark: "bg-violet-400", entropy: "bg-rose-400" };
-const LINE: Record<Currency, string> = { energy: "#fcd34d", matter: "#38bdf8", dark: "#a78bfa", entropy: "#fb7185" };
+const DOT: Record<Currency, string> = { energy: "bg-amber-300", matter: "bg-sky-400", dark: "bg-violet-400", entropy: "bg-rose-400", alloys: "bg-orange-300", data: "bg-teal-300" };
+const LINE: Record<Currency, string> = { energy: "#fcd34d", matter: "#38bdf8", dark: "#a78bfa", entropy: "#fb7185", alloys: "#fdba74", data: "#5eead4" };
 const RING: Record<Currency, string> = {
   energy: "border-amber-300/60 shadow-[0_0_40px_-8px] shadow-amber-300/50",
   matter: "border-sky-400/60 shadow-[0_0_32px_-8px] shadow-sky-400/50",
   dark: "border-violet-400/60 shadow-[0_0_32px_-8px] shadow-violet-400/50",
   entropy: "border-rose-400/60 shadow-[0_0_32px_-8px] shadow-rose-400/50",
+  alloys: "border-orange-300/60 shadow-[0_0_32px_-8px] shadow-orange-300/50",
+  data: "border-teal-300/60 shadow-[0_0_32px_-8px] shadow-teal-300/50",
 };
 
 // core near the bottom center at 100%
@@ -162,6 +167,7 @@ export default function Game() {
   const pending = confirm && confirm !== "wipe" ? PRESTIGE[confirm] : null;
   const hasLab = lv(state, "lab") > 0;
   const hasFleet = lv(state, "hangar") > 0;
+  const hasCiv = civUnlocked(state);
 
   const onNode = (n: NodeDef, max: boolean) => {
     const p = prestigeOf(n);
@@ -175,6 +181,7 @@ export default function Game() {
   const fitPoints = [
     ...visible.map(pos), CORE_POS, MATTER_POS, ...(hasDark ? [DARK_POS] : []), ...(hasEntropy ? [ENTROPY_POS] : []),
     ...(hasLab ? [RESEARCH_AT, { left: RESEARCH_AT.left + PANEL_W, top: RESEARCH_AT.top + 420 }] : []),
+    ...(hasCiv ? [STAR_AT, { left: STAR_AT.left + STAR_MAP_W, top: STAR_AT.top + STAR_MAP_H }] : []),
     ...(hasFleet ? [FLEET_AT, { left: FLEET_AT.left + FLEET_STACK_W, top: FLEET_AT.top + 1000 }] : []),
   ];
 
@@ -201,6 +208,7 @@ export default function Game() {
           {holeReady && link(straight(pos(NODE_MAP.horizon), ENTROPY_POS), "entropy")}
           {state.entropyTotal > 0 && link(straight(pos(NODE_MAP.horizon), pos(NODE_MAP.secondlaw)), "entropy")}
           {hasLab && link(straight(pos(NODE_MAP.lab), { left: RESEARCH_AT.left + PANEL_W, top: pos(NODE_MAP.lab).top }), "energy", 2)}
+          {hasCiv && link(straight(pos(NODE_MAP.starcharts), { left: STAR_AT.left + STAR_MAP_W, top: pos(NODE_MAP.starcharts).top }), "alloys", 2)}
           {hasFleet && link(straight(pos(NODE_MAP.hangar), { left: FLEET_AT.left, top: pos(NODE_MAP.hangar).top }), "matter", 2)}
           {visible.flatMap((n) =>
             n.requires
@@ -246,6 +254,16 @@ export default function Game() {
         {/* systems */}
         {hasLab && (
           <ResearchPanel at={RESEARCH_AT} state={state} st={st} onAlloc={(id, d) => setState((s) => s && allocate(s, id, d))} />
+        )}
+        {hasCiv && (
+          <StarMap
+            at={STAR_AT}
+            state={state}
+            st={st}
+            onScan={(id) => setState((s) => s && scan(s, id))}
+            onColonize={(id) => setState((s) => s && colonize(s, id))}
+            onBuild={(sys, slot, id) => setState((s) => s && startBuild(s, sys, slot, id))}
+          />
         )}
         {hasFleet && (
           <div className="absolute flex flex-col items-start gap-6" style={{ left: FLEET_AT.left, top: FLEET_AT.top }}>
