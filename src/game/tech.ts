@@ -43,16 +43,17 @@ export const TECHS: TechDef[] = [
 ];
 export const TECH_MAP: Record<string, TechDef> = Object.fromEntries(TECHS.map((t) => [t.id, t]));
 
-export type PolicyDef = { name: string; desc: string };
+/** effects: [text, good?] */
+export type PolicyDef = { name: string; effects: [string, boolean][] };
 export type PolicyId = "industrial" | "academic" | "expansion" | "militarist" | "mercantile" | "isolation";
 
 export const POLICIES: Record<PolicyId, PolicyDef> = {
-  industrial: { name: "Industrial Focus", desc: "Alloys ×1.5, science ×0.75" },
-  academic: { name: "Academic Charter", desc: "Science ×1.5, alloys ×0.75" },
-  expansion: { name: "Manifest Destiny", desc: "Colony ships ×0.5 cost, construction ×0.67 speed" },
-  militarist: { name: "Militarism", desc: "Fleet attack and hull ×2, science ×0.8" },
-  mercantile: { name: "Mercantile Guilds", desc: "Rare resources ×2, Habitats give nothing" },
-  isolation: { name: "Isolation", desc: "Colony energy and matter bonus ×1.5, colony ships ×2 cost" },
+  industrial: { name: "Industrial Focus", effects: [["Alloys ×1.5", true], ["Science ×0.75", false]] },
+  academic: { name: "Academic Charter", effects: [["Science ×1.5", true], ["Alloys ×0.75", false]] },
+  expansion: { name: "Manifest Destiny", effects: [["Colony ships ×0.5 cost", true], ["Construction ×0.67 speed", false]] },
+  militarist: { name: "Militarism", effects: [["Fleet attack and hull ×2", true], ["Science ×0.8", false]] },
+  mercantile: { name: "Mercantile Guilds", effects: [["Rare resources ×2", true], ["Habitats give nothing", false]] },
+  isolation: { name: "Isolation", effects: [["Colony energy and matter bonus ×1.5", true], ["Colony ships ×2 cost", false]] },
 };
 export const POLICY_IDS = Object.keys(POLICIES) as PolicyId[];
 export const POLICY_COOLDOWN_S = 120;

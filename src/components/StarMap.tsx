@@ -595,7 +595,12 @@ export function PolicyPanel({ at, state, onToggle }: { at: At; state: GameState;
                 {POLICIES[id].name}
                 {on && <Check className="ml-auto size-3.5 text-emerald-300" />}
               </span>
-              <span className="text-xs font-normal text-muted-foreground">{POLICIES[id].desc}</span>
+              {POLICIES[id].effects.map(([text, good]) => (
+                <span key={text} className={cn("text-xs font-normal", good ? "text-emerald-300" : "text-rose-300")}>
+                  {good ? "+ " : "− "}
+                  {text}
+                </span>
+              ))}
             </Button>
           );
         })}
