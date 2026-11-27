@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { ArrowRight, Crosshair, Flame, Hammer, Lock, Minus, Plus, Radar, Shield } from "lucide-react";
+import { ArrowRight, CircleDot, Crosshair, Flame, Hammer, Lock, Minus, Plus, Radar, Shield, Skull, Wrench, Zap } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -85,6 +85,18 @@ export function ResearchPanel({ at, state, st, onAlloc }: {
   );
 }
 
+function StatCell({ icon: Icon, color, value, label }: { icon: typeof Shield; color: string; value: string; label: string }) {
+  return (
+    <div className="rounded-md border bg-muted/30 px-2 py-1.5" title={`${value} ${label}`}>
+      <p className="truncate font-mono text-[13px] font-medium">{value}</p>
+      <p className="mt-0.5 flex items-center gap-1 truncate text-[10px] text-muted-foreground">
+        <Icon className={cn("size-3 shrink-0", color)} />
+        {label}
+      </p>
+    </div>
+  );
+}
+
 export function FleetPanel({ at, state, st, onZone }: {
   at?: At;
   state: GameState;
@@ -100,11 +112,13 @@ export function FleetPanel({ at, state, st, onZone }: {
     <Panel at={at}>
       <CardHeader>
         <CardTitle>Fleet</CardTitle>
-        <CardDescription className="font-mono text-xs">
-          atk {fmt(st.attack)}/s · hull {fmt(st.maxHull)} · regen {fmt(st.regen)}/s
-        </CardDescription>
       </CardHeader>
       <CardContent className="space-y-3">
+        <div className="grid grid-cols-3 gap-1.5">
+          <StatCell icon={Crosshair} color="text-rose-400" value={fmt(st.attack)} label="attack/s" />
+          <StatCell icon={Shield} color="text-sky-400" value={fmt(st.maxHull)} label="hull" />
+          <StatCell icon={Wrench} color="text-emerald-400" value={fmt(st.regen)} label="regen/s" />
+        </div>
         <div className="space-y-1.5">
           <div className="flex justify-between text-sm">
             <span className="font-medium">{z.enemy}</span>
@@ -118,9 +132,15 @@ export function FleetPanel({ at, state, st, onZone }: {
           <Bar value={hull / st.maxHull} className="bg-sky-400" />
         </div>
 
-        <div className="flex justify-between font-mono text-xs text-muted-foreground">
-          <span>+{fmt(z.energy)} energy · +{fmt(z.matter)} matter</span>
-          <span>{advancing ? `${f.kills[f.zone]}/${KILLS_TO_ADVANCE} to next` : `${f.kills[f.zone]} kills`}</span>
+        <div className="grid grid-cols-3 gap-1.5">
+          <StatCell icon={Zap} color="text-amber-300" value={`+${fmt(z.energy)}`} label="energy/kill" />
+          <StatCell icon={CircleDot} color="text-sky-400" value={`+${fmt(z.matter)}`} label="matter/kill" />
+          <StatCell
+            icon={Skull}
+            color="text-muted-foreground"
+            value={advancing ? `${f.kills[f.zone]}/${KILLS_TO_ADVANCE}` : `${f.kills[f.zone]}`}
+            label={advancing ? "to next sector" : "kills"}
+          />
         </div>
 
         <div className="grid grid-cols-2 gap-1.5">
