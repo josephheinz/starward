@@ -4,8 +4,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Maximize, Minus, Plus, RotateCcw } from "lucide-react";
 import { CURRENCY_NAME, NODES, NODE_MAP, type Currency, type NodeDef } from "@/game/nodes";
 import {
-  BAL, allocate, applyTap, blackHole, buy, canBuy, cost, darkGain, equip, fmt, isHinted, isUnlocked, load, lv,
-  newGame, save, setZone, singGain, stats, supernova, tick, wipe, type GameState,
+  BAL, allocate, applyTap, autoEquip, blackHole, buy, canBuy, cost, darkGain, equip, fmt, isHinted, isUnlocked, load, lv,
+  newGame, save, setShip, setZone, singGain, unequip, stats, supernova, tick, wipe, type GameState,
 } from "@/game/engine";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -158,7 +158,7 @@ export default function Game() {
   const fitPoints = [
     ...visible.map(pos), CORE_POS, MATTER_POS, ...(hasDark ? [DARK_POS] : []), ...(hasSing ? [SING_POS] : []),
     ...(hasLab ? [RESEARCH_AT, { left: RESEARCH_AT.left + PANEL_W, top: RESEARCH_AT.top + 420 }] : []),
-    ...(hasFleet ? [FLEET_AT, { left: GEAR_AT.left + PANEL_W, top: GEAR_AT.top + 260 }] : []),
+    ...(hasFleet ? [FLEET_AT, { left: GEAR_AT.left + PANEL_W, top: GEAR_AT.top + 480 }] : []),
   ];
 
   const hov = hovered ? NODE_MAP[hovered] : null;
@@ -233,7 +233,14 @@ export default function Game() {
         {hasFleet && (
           <>
             <FleetPanel at={FLEET_AT} state={state} st={st} onZone={(z) => setState((s) => s && setZone(s, z))} />
-            <GearPanel at={GEAR_AT} state={state} onEquip={(id) => setState((s) => s && equip(s, id))} />
+            <GearPanel
+              at={GEAR_AT}
+              state={state}
+              onEquip={(id, i) => setState((s) => s && equip(s, id, i))}
+              onUnequip={(i) => setState((s) => s && unequip(s, i))}
+              onShip={(id) => setState((s) => s && setShip(s, id))}
+              onAuto={() => setState((s) => s && autoEquip(s))}
+            />
           </>
         )}
 

@@ -101,3 +101,88 @@ export const ZONES: ZoneDef[] = [
 
 export const KILLS_TO_ADVANCE = 10;
 export const RESPAWN_S = 5;
+
+// ---------- ships ----------
+
+export type ShipSlot = { type: Slot; x: number; y: number };
+
+export type ShipDef = {
+  id: string;
+  name: string;
+  desc: string;
+  /** zone index that must be unlocked to fly it */
+  unlockZone: number;
+  /** slot centers in the 276×170 ship view */
+  slots: ShipSlot[];
+  /** hull outline in the same 276×170 space, nose pointing right */
+  outline: string;
+};
+
+export const SHIPS: ShipDef[] = [
+  {
+    id: "skiff", name: "Skiff", desc: "One of everything", unlockZone: 0,
+    slots: [
+      { type: "weapon", x: 208, y: 85 },
+      { type: "scanner", x: 150, y: 52 },
+      { type: "hull", x: 150, y: 118 },
+      { type: "engine", x: 70, y: 85 },
+    ],
+    outline: "M262,85 L210,48 L170,22 L110,22 L84,44 L40,52 L28,85 L40,118 L84,126 L110,148 L170,148 L210,122 Z",
+  },
+  {
+    id: "prospector", name: "Prospector", desc: "Economy: extra engines and scanners", unlockZone: 2,
+    slots: [
+      { type: "scanner", x: 196, y: 58 },
+      { type: "scanner", x: 196, y: 112 },
+      { type: "hull", x: 138, y: 85 },
+      { type: "engine", x: 74, y: 52 },
+      { type: "engine", x: 74, y: 118 },
+    ],
+    outline: "M250,85 L236,40 L200,20 L56,20 L34,44 L34,126 L56,150 L200,150 L236,130 Z",
+  },
+  {
+    id: "lancer", name: "Lancer", desc: "Four weapon mounts", unlockZone: 3,
+    slots: [
+      { type: "weapon", x: 220, y: 85 },
+      { type: "weapon", x: 166, y: 36 },
+      { type: "weapon", x: 166, y: 134 },
+      { type: "weapon", x: 166, y: 85 },
+      { type: "hull", x: 110, y: 85 },
+      { type: "engine", x: 64, y: 85 },
+    ],
+    outline: "M268,85 L240,60 L208,60 L204,10 L132,10 L120,62 L44,66 L30,85 L44,104 L120,108 L132,160 L204,160 L208,110 L240,110 Z",
+  },
+  {
+    id: "bulwark", name: "Bulwark", desc: "Three hull plates", unlockZone: 5,
+    slots: [
+      { type: "weapon", x: 222, y: 85 },
+      { type: "hull", x: 164, y: 40 },
+      { type: "hull", x: 164, y: 85 },
+      { type: "hull", x: 164, y: 130 },
+      { type: "scanner", x: 108, y: 85 },
+      { type: "engine", x: 56, y: 85 },
+    ],
+    outline: "M256,85 L236,50 L204,14 L120,10 L92,40 L36,56 L26,85 L36,114 L92,130 L120,160 L204,156 L236,120 Z",
+  },
+  {
+    id: "dreadnought", name: "Dreadnought", desc: "Eight slots of heavy armament", unlockZone: 9,
+    slots: [
+      { type: "weapon", x: 236, y: 85 },
+      { type: "weapon", x: 192, y: 40 },
+      { type: "weapon", x: 192, y: 130 },
+      { type: "hull", x: 144, y: 40 },
+      { type: "hull", x: 144, y: 85 },
+      { type: "hull", x: 144, y: 130 },
+      { type: "scanner", x: 96, y: 85 },
+      { type: "engine", x: 46, y: 85 },
+    ],
+    outline: "M272,85 L258,60 L226,56 L220,12 L112,8 L72,40 L18,54 L8,85 L18,116 L72,130 L112,162 L220,158 L226,114 L258,110 Z",
+  },
+];
+
+export const SHIP_MAP: Record<string, ShipDef> = Object.fromEntries(SHIPS.map((s) => [s.id, s]));
+
+/** first sector (index) that drops each item; used for rarity tint */
+export const ITEM_TIER: Record<string, number> = Object.fromEntries(
+  ITEMS.map((it) => [it.id, Math.floor(ZONES.findIndex((z) => z.drops.includes(it.id)) / 4)]),
+);

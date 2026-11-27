@@ -1,9 +1,9 @@
 // Headless pacing check: a greedy bot plays the game and logs milestones.
 // Run: npx tsx scripts/sim.ts [hours] [taps/s] [minutes of tapping]
 import { NODES } from "../src/game/nodes";
-import { ITEM_MAP, LABS, SLOTS, ZONES, itemLevel, itemValue } from "../src/game/content";
+import { LABS, SHIPS, ZONES } from "../src/game/content";
 import {
-  allocate, applyTap, blackHole, buy, canBuy, cost, darkGain, equip, labUnlocked, lv, newGame, setZone,
+  allocate, applyTap, autoEquip, blackHole, buy, canBuy, cost, darkGain, labUnlocked, lv, newGame, setShip, setZone, shipUnlocked,
   singGain, stats, supernova, tick, type GameState,
 } from "../src/game/engine";
 
@@ -60,11 +60,16 @@ for (let t = 0; t < HOURS * 3600; t += DT) {
   const open = LABS.filter((l) => labUnlocked(s, l.id));
   for (let free = st.power - st.powerUsed, i = 0; free > 0; i = (i + 1) % open.length, free--) s = allocate(s, open[i].id, 1);
 
-  // best gear per slot
-  for (const slot of SLOTS) {
-    const owned = Object.keys(s.items).filter((id) => ITEM_MAP[id].slot === slot);
-    owned.sort((a, b) => itemValue(ITEM_MAP[b], itemLevel(s.items[b])) - itemValue(ITEM_MAP[a], itemLevel(s.items[a])));
-    if (owned[0] && s.equipped[slot] !== owned[0]) s = equip(s, owned[0]);
+  // every minute: fly the ship with the best attack × hull, fully kitted out
+  if (t % 60 === 0) {
+    let best = s;
+    let score = -1;
+    for (const ship of SHIPS.filter((sh) => shipUnlocked(s, sh.id))) {
+      const trial = autoEquip(setShip(s, ship.id));
+      const ts = stats(trial);
+      if (ts.attack * ts.maxHull > score) [best, score] = [trial, ts.attack * ts.maxHull];
+    }
+    s = best;
   }
 
   if (lv(s, "hangar")) {

@@ -38,6 +38,8 @@ export function usePanZoom(initial: (w: number, h: number) => View) {
     };
 
     const onWheel = (e: WheelEvent) => {
+      // let scrollable lists inside panels scroll natively
+      if ((e.target as Element).closest("[data-scroll]")) return;
       e.preventDefault();
       const p = local(e);
       // pinch gestures arrive as ctrl+wheel with small deltas
