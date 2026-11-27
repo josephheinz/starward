@@ -3,7 +3,7 @@
 import { NODES } from "../src/game/nodes";
 import { LABS, SHIPS, ZONES } from "../src/game/content";
 import {
-  allocate, applyTap, autoEquip, blackHole, buy, canBuy, cost, darkGain, labUnlocked, lv, newGame, setShip, setZone, shipUnlocked,
+  allocate, applyTap, autoEquip, blackHole, forgeAll, buy, canBuy, cost, darkGain, labUnlocked, lv, newGame, setShip, setZone, shipUnlocked,
   singGain, stats, supernova, tick, type GameState,
 } from "../src/game/engine";
 
@@ -62,6 +62,7 @@ for (let t = 0; t < HOURS * 3600; t += DT) {
 
   // every minute: fly the ship with the best attack × hull, fully kitted out
   if (t % 60 === 0) {
+    s = forgeAll(s);
     let best = s;
     let score = -1;
     for (const ship of SHIPS.filter((sh) => shipUnlocked(s, sh.id))) {

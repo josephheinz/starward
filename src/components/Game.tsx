@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Maximize, Minus, Plus, RotateCcw } from "lucide-react";
 import { CURRENCY_NAME, NODES, NODE_MAP, type Currency, type NodeDef } from "@/game/nodes";
 import {
-  BAL, allocate, applyTap, autoEquip, blackHole, buy, canBuy, cost, darkGain, equip, fmt, isHinted, isUnlocked, load, lv,
+  BAL, allocate, applyTap, autoEquip, blackHole, forge, forgeAll, buy, canBuy, cost, darkGain, equip, fmt, isHinted, isUnlocked, load, lv,
   newGame, save, setShip, setZone, singGain, unequip, stats, supernova, tick, wipe, type GameState,
 } from "@/game/engine";
 import { Button } from "@/components/ui/button";
@@ -17,7 +17,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { cn } from "@/lib/utils";
 import { usePanZoom, type View } from "./usePanZoom";
-import { FleetPanel, GearPanel, PANEL_W, ResearchPanel } from "./panels";
+import { FleetPanel, ForgePanel, GearPanel, PANEL_W, ResearchPanel } from "./panels";
 
 const COL = 130;
 const ROW = 124;
@@ -36,6 +36,7 @@ const SING_POS = pos({ x: -2, y: 10 });
 const RESEARCH_AT: Pt = { left: pos({ x: -4.7, y: 0 }).left - 300, top: pos({ x: 0, y: 2 }).top - 140 };
 const FLEET_AT: Pt = { left: pos({ x: 5.7, y: 0 }).left, top: pos({ x: 0, y: 4 }).top - 150 };
 const GEAR_AT: Pt = { left: FLEET_AT.left, top: FLEET_AT.top + 410 };
+const FORGE_AT: Pt = { left: GEAR_AT.left + PANEL_W + 24, top: GEAR_AT.top };
 
 // one accent per currency, used sparingly
 const DOT: Record<Currency, string> = { energy: "bg-amber-300", matter: "bg-sky-400", dark: "bg-violet-400", sing: "bg-rose-400" };
@@ -158,7 +159,7 @@ export default function Game() {
   const fitPoints = [
     ...visible.map(pos), CORE_POS, MATTER_POS, ...(hasDark ? [DARK_POS] : []), ...(hasSing ? [SING_POS] : []),
     ...(hasLab ? [RESEARCH_AT, { left: RESEARCH_AT.left + PANEL_W, top: RESEARCH_AT.top + 420 }] : []),
-    ...(hasFleet ? [FLEET_AT, { left: GEAR_AT.left + PANEL_W, top: GEAR_AT.top + 480 }] : []),
+    ...(hasFleet ? [FLEET_AT, { left: FORGE_AT.left + PANEL_W, top: GEAR_AT.top + 480 }] : []),
   ];
 
   const hov = hovered ? NODE_MAP[hovered] : null;
@@ -240,6 +241,12 @@ export default function Game() {
               onUnequip={(i) => setState((s) => s && unequip(s, i))}
               onShip={(id) => setState((s) => s && setShip(s, id))}
               onAuto={() => setState((s) => s && autoEquip(s))}
+            />
+            <ForgePanel
+              at={FORGE_AT}
+              state={state}
+              onForge={(key, n) => setState((s) => s && forge(s, key, n))}
+              onForgeAll={() => setState((s) => s && forgeAll(s))}
             />
           </>
         )}

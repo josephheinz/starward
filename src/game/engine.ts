@@ -1,7 +1,7 @@
 import { NODES, NODE_MAP, type NodeDef } from "./nodes";
 import {
   ITEM_MAP, KILLS_TO_ADVANCE, LABS, RESPAWN_S, SHIP_MAP, ZONES,
-  itemLevel, itemValue,
+  MAX_ITEM_LEVEL, itemKey, keyValue, parseKey,
 } from "./content";
 
 /** pacing knobs, checked with scripts/sim.ts */
@@ -47,9 +47,10 @@ export type GameState = {
   labs: Record<string, LabState>;
   fleet: Fleet;
   /** copies owned per item id */
-  items: Record<string, number>;
+  /** unequipped gear: count per "id:level" */
+  inv: Record<string, number>;
   ship: string;
-  /** item id (or null) per slot of the current ship */
+  /** "id:level" key (or null) per slot of the current ship */
   equipped: (string | null)[];
   /** most recent loot, shown until ttl runs out */
   lastDrop: { id: string; level: number; ttl: number } | null;
@@ -67,7 +68,7 @@ export function newGame(): GameState {
   return {
     energy: 0, matter: 0, dark: 0, darkTotal: 0, sing: 0, singTotal: 0, runEnergy: 0,
     levels: {}, supernovas: 0, blackHoles: 0,
-    labs: newLabs(), fleet: newFleet(), items: {}, ship: "skiff", equipped: emptySlots("skiff"), lastDrop: null, lastTick: Date.now(),
+    labs: newLabs(), fleet: newFleet(), inv: {}, ship: "skiff", equipped: emptySlots("skiff"), lastDrop: null, lastTick: Date.now(),
   };
 }
 
@@ -82,10 +83,9 @@ export const labUnlocked = (s: GameState, id: string) => {
 
 function gear(s: GameState, stat: "attack" | "hull" | "energy" | "matter") {
   let total = 0;
-  for (const id of s.equipped) {
-    if (!id) continue;
-    const def = ITEM_MAP[id];
-    if (def.stat === stat) total += itemValue(def, itemLevel(s.items[id] ?? 1));
+  for (const key of s.equipped) {
+    if (!key) continue;
+    if (parseKey(key).def.stat === stat) total += keyValue(key);
   }
   return total;
 }
@@ -215,13 +215,12 @@ function rollDrop(s: GameState, zone: number, dropMult: number): GameState {
   const z = ZONES[zone];
   if (Math.random() >= z.drop * dropMult) return s;
   const id = z.drops[Math.floor(Math.random() * z.drops.length)];
-  const copies = (s.items[id] ?? 0) + 1;
-  return {
-    ...s,
-    items: { ...s.items, [id]: copies },
-    equipped: fillEmpty(s.ship, s.equipped, id),
-    lastDrop: { id, level: itemLevel(copies), ttl: 6 },
-  };
+  const key = itemKey(id, 1);
+  const lastDrop = { id, level: 1, ttl: 6 };
+  // straight into an empty matching slot, otherwise into storage
+  const slot = SHIP_MAP[s.ship].slots.findIndex((sl, j) => sl.type === ITEM_MAP[id].slot && !s.equipped[j]);
+  if (slot >= 0) return { ...s, equipped: s.equipped.map((e, j) => (j === slot ? key : e)), lastDrop };
+  return { ...s, inv: addInv(s.inv, key, 1), lastDrop };
 }
 
 function tickFleet(s: GameState, dt: number, st: ReturnType<typeof stats>): GameState {
@@ -311,7 +310,7 @@ export function supernova(s: GameState): GameState {
     blackHoles: s.blackHoles,
     levels: keepLayers(s, ["dark", "sing"]),
     labs: keepLabs ? s.labs : newLabs(),
-    items: s.items,
+    inv: s.inv,
     ship: s.ship,
     equipped: s.equipped,
     fleet: { ...newFleet(), zone: s.fleet.zone, maxZone: s.fleet.maxZone, kills: s.fleet.kills, enemyHp: ZONES[s.fleet.zone].hp },
@@ -339,7 +338,7 @@ export function blackHole(s: GameState): GameState {
     blackHoles: s.blackHoles + 1,
     levels: keepLayers(s, ["sing"]),
     labs: lv(s, "primordial") ? s.labs : fresh.labs,
-    items: wormhole ? s.items : {},
+    inv: wormhole ? s.inv : {},
     ship: wormhole ? s.ship : "skiff",
     equipped: wormhole ? s.equipped : emptySlots("skiff"),
     fleet: wormhole
@@ -352,56 +351,85 @@ export function blackHole(s: GameState): GameState {
 
 export const shipUnlocked = (s: GameState, id: string) => s.fleet.maxZone >= SHIP_MAP[id].unlockZone;
 
-/** put an item into the first empty slot of its type, if any */
-function fillEmpty(ship: string, equipped: (string | null)[], id: string) {
-  if (equipped.includes(id)) return equipped;
-  const i = SHIP_MAP[ship].slots.findIndex((sl, j) => sl.type === ITEM_MAP[id].slot && !equipped[j]);
-  if (i < 0) return equipped;
-  const next = [...equipped];
-  next[i] = id;
+function addInv(inv: Record<string, number>, key: string, n: number) {
+  const next = { ...inv, [key]: (inv[key] ?? 0) + n };
+  if (next[key] <= 0) delete next[key];
   return next;
 }
 
-/** equip into a given slot, or the first empty matching slot, or replace the weakest matching one */
-export function equip(s: GameState, id: string, index?: number): GameState {
+/** equip one from storage into a given slot, the first empty matching slot, or over the weakest matching one */
+export function equip(s: GameState, key: string, index?: number): GameState {
+  if (!s.inv[key]) return s;
   const slots = SHIP_MAP[s.ship].slots;
-  const type = ITEM_MAP[id].slot;
+  const type = parseKey(key).def.slot;
   let i = index ?? slots.findIndex((sl, j) => sl.type === type && !s.equipped[j]);
   if (i < 0) {
-    const value = (j: number) => {
-      const other = s.equipped[j];
-      return other ? itemValue(ITEM_MAP[other], itemLevel(s.items[other])) : 0;
-    };
-    const matching = slots.map((sl, j) => j).filter((j) => slots[j].type === type);
-    i = matching.sort((a, b) => value(a) - value(b))[0] ?? -1;
+    const value = (j: number) => (s.equipped[j] ? keyValue(s.equipped[j]!) : 0);
+    i = slots.map((_, j) => j).filter((j) => slots[j].type === type).sort((a, b) => value(a) - value(b))[0] ?? -1;
   }
   if (i < 0 || slots[i].type !== type) return s;
-  const equipped = s.equipped.map((e) => (e === id ? null : e));
-  equipped[i] = id;
-  return { ...s, equipped };
+  let inv = addInv(s.inv, key, -1);
+  const prev = s.equipped[i];
+  if (prev) inv = addInv(inv, prev, 1);
+  return { ...s, inv, equipped: s.equipped.map((e, j) => (j === i ? key : e)) };
 }
 
-export const unequip = (s: GameState, index: number): GameState => ({
-  ...s,
-  equipped: s.equipped.map((e, i) => (i === index ? null : e)),
-});
+export function unequip(s: GameState, index: number): GameState {
+  const key = s.equipped[index];
+  if (!key) return s;
+  return { ...s, inv: addInv(s.inv, key, 1), equipped: s.equipped.map((e, j) => (j === index ? null : e)) };
+}
 
-/** fill every slot with the strongest items that fit */
+/** take everything off, then fill every slot with the strongest gear that fits */
 export function autoEquip(s: GameState): GameState {
-  const owned = Object.keys(s.items).sort(
-    (a, b) => itemValue(ITEM_MAP[b], itemLevel(s.items[b])) - itemValue(ITEM_MAP[a], itemLevel(s.items[a])),
-  );
-  let equipped: (string | null)[] = emptySlots(s.ship);
-  for (const id of owned) equipped = fillEmpty(s.ship, equipped, id);
-  return { ...s, equipped };
+  let inv = { ...s.inv };
+  for (const key of s.equipped) if (key) inv = addInv(inv, key, 1);
+  const equipped: (string | null)[] = emptySlots(s.ship);
+  const best = Object.keys(inv).sort((a, b) => keyValue(b) - keyValue(a));
+  SHIP_MAP[s.ship].slots.forEach((slot, i) => {
+    const key = best.find((k) => inv[k] > 0 && parseKey(k).def.slot === slot.type);
+    if (!key) return;
+    equipped[i] = key;
+    inv = addInv(inv, key, -1);
+  });
+  return { ...s, inv, equipped };
 }
 
 /** switch ships, carrying over whatever still fits */
 export function setShip(s: GameState, id: string): GameState {
   if (!shipUnlocked(s, id) || s.ship === id) return s;
-  let equipped: (string | null)[] = emptySlots(id);
-  for (const item of s.equipped) if (item) equipped = fillEmpty(id, equipped, item);
-  return { ...s, ship: id, equipped };
+  let next: GameState = { ...s, ship: id, equipped: emptySlots(id) };
+  for (const key of s.equipped) if (key) next.inv = addInv(next.inv, key, 1);
+  for (const key of s.equipped) if (key) next = fillSlot(next, key);
+  return next;
+}
+
+/** equip into an empty matching slot only */
+function fillSlot(s: GameState, key: string): GameState {
+  const type = parseKey(key).def.slot;
+  const i = SHIP_MAP[s.ship].slots.findIndex((sl, j) => sl.type === type && !s.equipped[j]);
+  return i < 0 ? s : equip(s, key, i);
+}
+
+// ---------- forge ----------
+
+export const canForge = (s: GameState, key: string) => (s.inv[key] ?? 0) >= 2 && parseKey(key).level < MAX_ITEM_LEVEL;
+
+/** combine two of a stack into one a level higher, up to `times` */
+export function forge(s: GameState, key: string, times = 1): GameState {
+  const { id, level } = parseKey(key);
+  const n = Math.min(times, Math.floor((s.inv[key] ?? 0) / 2));
+  if (n < 1 || level >= MAX_ITEM_LEVEL) return s;
+  return { ...s, inv: addInv(addInv(s.inv, key, -2 * n), itemKey(id, level + 1), n) };
+}
+
+/** forge every pair in storage, cascading upward */
+export function forgeAll(s: GameState): GameState {
+  let next = s;
+  for (let level = 1; level < MAX_ITEM_LEVEL; level++) {
+    for (const key of Object.keys(next.inv)) if (parseKey(key).level === level) next = forge(next, key, Infinity);
+  }
+  return next;
 }
 
 // ---------- persistence ----------
@@ -416,16 +444,29 @@ export function load(): GameState {
     if (!raw) return newGame();
     const base = newGame();
     const parsed = JSON.parse(raw) as Partial<GameState>;
-    // older saves stored one item per slot type
     const ship = parsed.ship && SHIP_MAP[parsed.ship] ? parsed.ship : "skiff";
-    let equipped: (string | null)[] = emptySlots(ship);
-    const oldEquipped = parsed.equipped as unknown;
-    const old: unknown[] = Array.isArray(oldEquipped) ? oldEquipped : Object.values((oldEquipped ?? {}) as Record<string, unknown>);
-    for (const id of old) if (typeof id === "string" && ITEM_MAP[id]) equipped = fillEmpty(ship, equipped, id);
+    const p = parsed as Partial<GameState> & { items?: Record<string, number> };
+    let inv = p.inv ?? {};
+    let equipped: (string | null)[] = Array.isArray(p.equipped) ? p.equipped : [];
+    // older saves: items held a copy count per id and equipped held ids
+    if (p.items) {
+      inv = {};
+      for (const [id, copies] of Object.entries(p.items)) {
+        if (!ITEM_MAP[id]) continue;
+        const level = Math.min(MAX_ITEM_LEVEL, Math.floor((1 + Math.sqrt(8 * copies - 7)) / 2));
+        inv[itemKey(id, level)] = (inv[itemKey(id, level)] ?? 0) + 1;
+      }
+      equipped = [];
+    }
+    if (equipped.length !== SHIP_MAP[ship].slots.length || equipped.some((k) => k && !k.includes(":"))) {
+      for (const k of equipped) if (k && k.includes(":")) inv[k] = (inv[k] ?? 0) + 1;
+      equipped = emptySlots(ship);
+    }
     const s: GameState = {
       ...base,
       ...parsed,
       ship,
+      inv,
       equipped,
       labs: { ...base.labs, ...parsed.labs },
       fleet: { ...base.fleet, ...parsed.fleet, kills: ZONES.map((_, i) => parsed.fleet?.kills?.[i] ?? 0) },

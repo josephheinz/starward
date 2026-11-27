@@ -1,16 +1,17 @@
 "use client";
 
 import { useState } from "react";
-import { Crosshair, Flame, Lock, Minus, Plus, Radar, Shield } from "lucide-react";
+import { ArrowRight, Crosshair, Flame, Hammer, Lock, Minus, Plus, Radar, Shield } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import { cn } from "@/lib/utils";
 import {
-  ITEM_MAP, KILLS_TO_ADVANCE, LABS, SHIPS, SHIP_MAP, ZONES, itemLevel, itemValue, type ItemDef, type Slot,
+  ITEM_MAP, KILLS_TO_ADVANCE, LABS, MAX_ITEM_LEVEL, SHIPS, SHIP_MAP, ZONES, itemKey, itemValue, parseKey,
+  type ItemDef, type Slot,
 } from "@/game/content";
-import { fmt, labMult, labUnlocked, shipUnlocked, type GameState, type stats } from "@/game/engine";
+import { canForge, fmt, labMult, labUnlocked, shipUnlocked, type GameState, type stats } from "@/game/engine";
 
 type Stats = ReturnType<typeof stats>;
 type At = { left: number; top: number };
@@ -157,46 +158,47 @@ const LEVEL_BORDER = [
   "border-violet-400 text-violet-300",
   "border-amber-300 text-amber-200",
 ];
+/** each stat gets its own corner and color; a stack count sits in the opposite corner */
+const STAT_BADGE: Record<ItemDef["stat"], { corner: string; opposite: string; color: string }> = {
+  attack: { corner: "-top-1.5 -right-1.5", opposite: "bottom-0.5 left-1", color: "bg-rose-500 text-white" },
+  hull: { corner: "-bottom-1.5 -right-1.5", opposite: "top-0.5 left-1", color: "bg-sky-500 text-white" },
+  energy: { corner: "-top-1.5 -left-1.5", opposite: "bottom-0.5 right-1", color: "bg-amber-400 text-black" },
+  matter: { corner: "-bottom-1.5 -left-1.5", opposite: "top-0.5 right-1", color: "bg-emerald-500 text-white" },
+};
 const SQ = 44;
 const DRAG_TYPE = "application/x-starward-item";
 
-/** each stat gets its own corner and color */
-const STAT_BADGE: Record<ItemDef["stat"], { corner: string; color: string }> = {
-  attack: { corner: "-top-1.5 -right-1.5", color: "bg-rose-500 text-white" },
-  hull: { corner: "-bottom-1.5 -right-1.5", color: "bg-sky-500 text-white" },
-  energy: { corner: "-top-1.5 -left-1.5", color: "bg-amber-400 text-black" },
-  matter: { corner: "-bottom-1.5 -left-1.5", color: "bg-emerald-500 text-white" },
-};
-
-function ItemSquare({ id, level, onClick, draggable, className }: {
-  id: string;
-  level: number;
-  onClick: () => void;
+function ItemSquare({ itemKey: key, count, onClick, draggable = true, ghost }: {
+  itemKey: string;
+  count?: number;
+  onClick?: () => void;
   draggable?: boolean;
-  className?: string;
+  ghost?: boolean;
 }) {
-  const def = ITEM_MAP[id];
+  const { def, level } = parseKey(key);
   const Icon = SLOT_ICON[def.slot];
   const badge = STAT_BADGE[def.stat];
-  const value = itemValue(def, level);
   return (
     <button
       type="button"
-      title={`${def.name} · Lv ${level} · ${statText(def, level)}`}
+      title={`${def.name} · Lv ${level} · ${statText(def, level)}${count && count > 1 ? ` · ×${count}` : ""}`}
       onClick={onClick}
       draggable={draggable}
       onDragStart={(e) => {
-        e.dataTransfer.setData(DRAG_TYPE, id);
+        e.dataTransfer.setData(DRAG_TYPE, key);
         e.dataTransfer.setData(`${DRAG_TYPE}-${def.slot}`, "");
       }}
       className={cn(
         "relative flex shrink-0 items-center justify-center rounded-md border-2 bg-card transition-colors hover:bg-muted",
         LEVEL_BORDER[Math.min(level, LEVEL_BORDER.length) - 1],
-        className,
+        ghost && "opacity-50",
       )}
       style={{ width: SQ, height: SQ }}
     >
       <Icon className="size-6" strokeWidth={1.75} />
+      {count !== undefined && count > 1 && (
+        <span className={cn("absolute font-mono text-[9px] leading-none text-muted-foreground", badge.opposite)}>×{count}</span>
+      )}
       <span
         className={cn(
           "absolute z-10 flex h-4 min-w-4 items-center justify-center rounded-full px-1 font-mono text-[8px] leading-none font-semibold shadow-sm",
@@ -204,23 +206,47 @@ function ItemSquare({ id, level, onClick, draggable, className }: {
           badge.color,
         )}
       >
-        {fmt(value)}
+        {fmt(itemValue(def, level))}
         {def.stat === "energy" || def.stat === "matter" ? "%" : ""}
       </span>
     </button>
   );
 }
 
+function EmptySquare({ icon: Icon, label, highlight }: { icon: typeof Crosshair; label: string; highlight?: boolean }) {
+  return (
+    <div
+      title={label}
+      className={cn(
+        "flex items-center justify-center rounded-md border-2 border-dashed border-muted-foreground/40 bg-background/70 text-muted-foreground/60",
+        highlight && "border-ring text-foreground",
+      )}
+      style={{ width: SQ, height: SQ }}
+    >
+      <Icon className="size-6" strokeWidth={1.75} />
+    </div>
+  );
+}
+
+/** stored stacks, sorted by slot, item and level */
+const storedKeys = (state: GameState) =>
+  Object.keys(state.inv)
+    .filter((k) => state.inv[k] > 0)
+    .sort((a, b) => {
+      const pa = parseKey(a), pb = parseKey(b);
+      return pa.def.slot.localeCompare(pb.def.slot) || pa.def.name.localeCompare(pb.def.name) || pb.level - pa.level;
+    });
+
 export function GearPanel({ at, state, onEquip, onUnequip, onShip, onAuto }: {
   at: At;
   state: GameState;
-  onEquip: (id: string, index?: number) => void;
+  onEquip: (key: string, index?: number) => void;
   onUnequip: (index: number) => void;
   onShip: (id: string) => void;
   onAuto: () => void;
 }) {
   const ship = SHIP_MAP[state.ship];
-  const stored = Object.keys(state.items).filter((id) => !state.equipped.includes(id));
+  const stored = storedKeys(state);
   const [over, setOver] = useState<number | null>(null);
   return (
     <Panel at={at}>
@@ -266,34 +292,28 @@ export function GearPanel({ at, state, onEquip, onUnequip, onShip, onAuto }: {
             <path d={ship.outline} fill="var(--card)" stroke="var(--muted-foreground)" strokeOpacity={0.5} strokeWidth={1.5} strokeLinejoin="round" />
           </svg>
           {ship.slots.map((slot, i) => {
-            const id = state.equipped[i];
-            const Icon = SLOT_ICON[slot.type];
-            const pos = { left: slot.x - SQ / 2, top: slot.y - SQ / 2 };
-            const dropProps = {
-              onDragOver: (e: React.DragEvent) => {
-                if (!e.dataTransfer.types.includes(`${DRAG_TYPE}-${slot.type}`)) return;
-                e.preventDefault();
-                setOver(i);
-              },
-              onDragLeave: () => setOver((o) => (o === i ? null : o)),
-              onDrop: (e: React.DragEvent) => {
-                setOver(null);
-                const dropped = e.dataTransfer.getData(DRAG_TYPE);
-                if (dropped) onEquip(dropped, i);
-              },
-            };
+            const key = state.equipped[i];
             return (
-              <div key={i} className={cn("absolute rounded-md", over === i && "ring-2 ring-ring")} style={pos} {...dropProps}>
-                {id ? (
-                  <ItemSquare id={id} level={itemLevel(state.items[id])} onClick={() => onUnequip(i)} draggable />
+              <div
+                key={i}
+                className={cn("absolute rounded-md", over === i && "ring-2 ring-ring")}
+                style={{ left: slot.x - SQ / 2, top: slot.y - SQ / 2 }}
+                onDragOver={(e) => {
+                  if (!e.dataTransfer.types.includes(`${DRAG_TYPE}-${slot.type}`)) return;
+                  e.preventDefault();
+                  setOver(i);
+                }}
+                onDragLeave={() => setOver((o) => (o === i ? null : o))}
+                onDrop={(e) => {
+                  setOver(null);
+                  const dropped = e.dataTransfer.getData(DRAG_TYPE);
+                  if (dropped) onEquip(dropped, i);
+                }}
+              >
+                {key ? (
+                  <ItemSquare itemKey={key} onClick={() => onUnequip(i)} draggable={false} />
                 ) : (
-                  <div
-                    title={`Empty ${slot.type} slot`}
-                    className="flex items-center justify-center rounded-md border-2 border-dashed border-muted-foreground/40 bg-background/70 text-muted-foreground/60"
-                    style={{ width: SQ, height: SQ }}
-                  >
-                    <Icon className="size-6" strokeWidth={1.75} />
-                  </div>
+                  <EmptySquare icon={SLOT_ICON[slot.type]} label={`Empty ${slot.type} slot`} />
                 )}
               </div>
             );
@@ -302,18 +322,92 @@ export function GearPanel({ at, state, onEquip, onUnequip, onShip, onAuto }: {
 
         <div className="space-y-1.5">
           <div className="flex justify-between text-xs text-muted-foreground">
-            <span>Stored · click or drag onto a slot</span>
-            <span className="font-mono">{stored.length}</span>
+            <span>Stored · click to equip, drag to a slot or the forge</span>
+            <span className="font-mono">{stored.reduce((a, k) => a + state.inv[k], 0)}</span>
           </div>
           {stored.length ? (
             <div className="grid max-h-[124px] grid-cols-5 gap-3 overflow-y-auto p-2" data-scroll>
-              {stored.map((id) => (
-                <ItemSquare key={id} id={id} level={itemLevel(state.items[id])} onClick={() => onEquip(id)} draggable />
+              {stored.map((key) => (
+                <ItemSquare key={key} itemKey={key} count={state.inv[key]} onClick={() => onEquip(key)} />
               ))}
             </div>
           ) : (
-            <p className="text-xs text-muted-foreground">Gear drops from sectors. Duplicates level it up.</p>
+            <p className="text-xs text-muted-foreground">Gear drops from sectors.</p>
           )}
+        </div>
+      </CardContent>
+    </Panel>
+  );
+}
+
+export function ForgePanel({ at, state, onForge, onForgeAll }: {
+  at: At;
+  state: GameState;
+  onForge: (key: string, times: number) => void;
+  onForgeAll: () => void;
+}) {
+  const [picked, setPicked] = useState<string | null>(null);
+  const [over, setOver] = useState(false);
+  const count = picked ? state.inv[picked] ?? 0 : 0;
+  const { id, level } = picked ? parseKey(picked) : { id: "", level: 0 };
+  const ready = picked ? canForge(state, picked) : false;
+  const anyPairs = Object.keys(state.inv).some((k) => canForge(state, k));
+  return (
+    <Panel at={at} className="w-auto">
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2">
+          <Hammer className="size-4" /> Forge
+        </CardTitle>
+        <CardDescription>Two of the same item and level make one a level higher.</CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-3" data-no-pan>
+        <div
+          className={cn("flex items-center justify-center gap-3 rounded-lg border bg-background/60 py-4", over && "ring-2 ring-ring")}
+          onDragOver={(e) => {
+            if (!e.dataTransfer.types.includes(DRAG_TYPE)) return;
+            e.preventDefault();
+            setOver(true);
+          }}
+          onDragLeave={() => setOver(false)}
+          onDrop={(e) => {
+            setOver(false);
+            const dropped = e.dataTransfer.getData(DRAG_TYPE);
+            if (dropped) setPicked(dropped);
+          }}
+        >
+          {[0, 1].map((n) =>
+            picked && count > n ? (
+              <ItemSquare key={n} itemKey={picked} onClick={() => setPicked(null)} draggable={false} />
+            ) : (
+              <EmptySquare key={n} icon={Plus} label={picked ? "Need another of the same item and level" : "Drag an item here"} highlight={over} />
+            ),
+          )}
+          <ArrowRight className="size-4 text-muted-foreground" />
+          {picked && level < MAX_ITEM_LEVEL ? (
+            <ItemSquare itemKey={itemKey(id, level + 1)} draggable={false} ghost={!ready} />
+          ) : (
+            <EmptySquare icon={Hammer} label="Result" />
+          )}
+        </div>
+        <p className="text-xs text-muted-foreground">
+          {!picked
+            ? "Drag a stored item here."
+            : level >= MAX_ITEM_LEVEL
+              ? `${ITEM_MAP[id].name} is at max level.`
+              : count >= 2
+                ? `${count} × ${ITEM_MAP[id].name} Lv ${level} → up to ${Math.floor(count / 2)} at Lv ${level + 1}`
+                : `Need 2 × ${ITEM_MAP[id].name} Lv ${level} (have ${count}).`}
+        </p>
+        <div className="flex gap-2">
+          <Button size="sm" className="flex-1" disabled={!ready} onClick={() => picked && onForge(picked, 1)}>
+            Forge
+          </Button>
+          <Button size="sm" variant="outline" disabled={!ready} onClick={() => picked && onForge(picked, Infinity)}>
+            Forge stack
+          </Button>
+          <Button size="sm" variant="outline" disabled={!anyPairs} onClick={onForgeAll} title="Forge every pair in storage, cascading upward">
+            Forge all
+          </Button>
         </div>
       </CardContent>
     </Panel>

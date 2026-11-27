@@ -62,12 +62,19 @@ export const ITEMS: ItemDef[] = [
 export const ITEM_MAP: Record<string, ItemDef> = Object.fromEntries(ITEMS.map((i) => [i.id, i]));
 export const MAX_ITEM_LEVEL = 15;
 
-/** items store copies; level L needs L(L-1)/2 + 1 copies (1, 2, 4, 7, 11, ...) */
-export const itemLevel = (copies: number) =>
-  Math.min(MAX_ITEM_LEVEL, Math.floor((1 + Math.sqrt(8 * copies - 7)) / 2));
+/** stat at a level: base at 1, ×1.5 per level (each level costs two of the one below) */
+export const itemValue = (def: ItemDef, level: number) => def.base * 1.5 ** (level - 1);
 
-/** stat at a level: base at 1, +50% of base per level after */
-export const itemValue = (def: ItemDef, level: number) => def.base * (1 + 0.5 * (level - 1));
+/** inventory key for an item at a level */
+export const itemKey = (id: string, level: number) => `${id}:${level}`;
+export const parseKey = (key: string) => {
+  const [id, level] = key.split(":");
+  return { id, level: Number(level), def: ITEM_MAP[id] };
+};
+export const keyValue = (key: string) => {
+  const { def, level } = parseKey(key);
+  return itemValue(def, level);
+};
 
 export type ZoneDef = {
   name: string;
