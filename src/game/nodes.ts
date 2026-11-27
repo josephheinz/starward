@@ -1,4 +1,4 @@
-export type Currency = "sap" | "leaves" | "seeds";
+export type Currency = "energy" | "matter" | "dark";
 
 export type NodeDef = {
   id: string;
@@ -12,43 +12,52 @@ export type NodeDef = {
   /** grid position: x = column (0 center), y = row (0 bottom) */
   x: number;
   y: number;
-  /** seed nodes survive a Shed */
+  /** dark matter nodes survive a Supernova */
   permanent?: boolean;
 };
 
 export const NODES: NodeDef[] = [
-  // trunk
-  { id: "seedling", name: "Seedling", desc: "+1 sap/s", currency: "sap", baseCost: 10, growth: 1, max: 1, requires: [], x: 0, y: 0 },
+  { id: "ignition", name: "Ignition", desc: "+1 energy/s", currency: "energy", baseCost: 10, growth: 1, max: 1, requires: [], x: 0, y: 0 },
 
-  // roots: clicking
-  { id: "taproot", name: "Tap Root", desc: "+1 sap per tap", currency: "sap", baseCost: 15, growth: 1.5, max: 15, requires: ["seedling"], x: -2, y: 1 },
-  { id: "sharptap", name: "Sharp Tap", desc: "Taps also give 2% of sap/s", currency: "sap", baseCost: 300, growth: 2.2, max: 10, requires: ["taproot"], x: -3, y: 2 },
-  { id: "thorn", name: "Thorns", desc: "Tap value ×3", currency: "sap", baseCost: 4000, growth: 25, max: 4, requires: ["sharptap"], x: -3, y: 3.2 },
+  // tapping
+  { id: "flare", name: "Solar Flare", desc: "+1 energy per tap", currency: "energy", baseCost: 15, growth: 1.5, max: 15, requires: ["ignition"], x: -2, y: 1 },
+  { id: "corona", name: "Corona", desc: "Taps also give 2% of energy/s", currency: "energy", baseCost: 300, growth: 2.2, max: 10, requires: ["flare"], x: -3, y: 2 },
+  { id: "burst", name: "Flare Burst", desc: "Tap value ×3", currency: "energy", baseCost: 4000, growth: 25, max: 4, requires: ["corona"], x: -3, y: 3.2 },
 
-  // trunk: passive sap
-  { id: "rootlets", name: "Rootlets", desc: "+2 sap/s", currency: "sap", baseCost: 25, growth: 1.15, max: 40, requires: ["seedling"], x: 0, y: 1 },
-  { id: "deep", name: "Deep Roots", desc: "Rootlets ×2", currency: "sap", baseCost: 600, growth: 12, max: 4, requires: ["rootlets"], x: -1.2, y: 2 },
-  { id: "xylem", name: "Xylem", desc: "+15 sap/s", currency: "sap", baseCost: 1200, growth: 1.17, max: 30, requires: ["rootlets"], x: 0.4, y: 2.2 },
-  { id: "phloem", name: "Phloem", desc: "Sap/s ×1.5", currency: "sap", baseCost: 2e4, growth: 7, max: 6, requires: ["xylem"], x: -0.6, y: 3.4 },
-  { id: "heartwood", name: "Heartwood", desc: "+150 sap/s", currency: "sap", baseCost: 6e4, growth: 1.2, max: 30, requires: ["phloem"], x: -1.4, y: 4.6 },
+  // passive energy
+  { id: "cells", name: "Photon Cells", desc: "+2 energy/s", currency: "energy", baseCost: 25, growth: 1.15, max: 40, requires: ["ignition"], x: 0, y: 1 },
+  { id: "dyson", name: "Dyson Ring", desc: "Photon Cells ×2", currency: "energy", baseCost: 600, growth: 12, max: 4, requires: ["cells"], x: -1.2, y: 2 },
+  { id: "fusion", name: "Fusion Core", desc: "+15 energy/s", currency: "energy", baseCost: 1200, growth: 1.17, max: 30, requires: ["cells"], x: 0.4, y: 2.2 },
+  { id: "magnetar", name: "Magnetar", desc: "Energy/s ×1.5", currency: "energy", baseCost: 2e4, growth: 7, max: 6, requires: ["fusion"], x: -0.6, y: 3.4 },
+  { id: "pulsar", name: "Pulsar", desc: "+150 energy/s", currency: "energy", baseCost: 6e4, growth: 1.2, max: 30, requires: ["magnetar"], x: -1.4, y: 4.6 },
 
-  // branches: leaves
-  { id: "bark", name: "Bark", desc: "Grow leaves: +0.5 leaves/s", currency: "sap", baseCost: 150, growth: 1, max: 1, requires: ["seedling"], x: 2, y: 1 },
-  { id: "bud", name: "Bud", desc: "+1 leaf/s", currency: "leaves", baseCost: 10, growth: 1.2, max: 40, requires: ["bark"], x: 2.4, y: 2.2 },
-  { id: "canopy", name: "Canopy", desc: "Sap/s ×(1 + 0.3·log₁₀ leaves)", currency: "leaves", baseCost: 60, growth: 3.5, max: 6, requires: ["bud"], x: 1.4, y: 3.4 },
-  { id: "photo", name: "Photosynthesis", desc: "Leaves/s ×2", currency: "leaves", baseCost: 250, growth: 6, max: 5, requires: ["bud"], x: 3.2, y: 3.4 },
-  { id: "chloro", name: "Chlorophyll", desc: "Sap/s ×2", currency: "leaves", baseCost: 5000, growth: 10, max: 4, requires: ["photo"], x: 3, y: 4.6 },
+  // matter
+  { id: "accretion", name: "Accretion", desc: "Gather matter: +0.5/s", currency: "energy", baseCost: 150, growth: 1, max: 1, requires: ["ignition"], x: 2, y: 1 },
+  { id: "miner", name: "Asteroid Miner", desc: "+1 matter/s", currency: "matter", baseCost: 10, growth: 1.2, max: 40, requires: ["accretion"], x: 2.4, y: 2.2 },
+  { id: "well", name: "Gravity Well", desc: "Energy/s ×(1 + 0.3·log₁₀ matter)", currency: "matter", baseCost: 60, growth: 3.5, max: 6, requires: ["miner"], x: 1.4, y: 3.4 },
+  { id: "comet", name: "Comet Harvest", desc: "Matter/s ×2", currency: "matter", baseCost: 250, growth: 6, max: 5, requires: ["miner"], x: 3.2, y: 3.4 },
+  { id: "exotic", name: "Exotic Matter", desc: "Energy/s ×2", currency: "matter", baseCost: 5000, growth: 10, max: 4, requires: ["comet"], x: 3, y: 4.6 },
 
-  // crown
-  { id: "blossom", name: "Blossom", desc: "Unlocks Shed: reset for seeds", currency: "sap", baseCost: 5e5, growth: 1, max: 1, requires: ["heartwood", "canopy"], x: 0.4, y: 5.6 },
+  // research lab
+  { id: "lab", name: "Research Lab", desc: "Unlocks research. 5 power to assign", currency: "energy", baseCost: 60, growth: 1, max: 1, requires: ["ignition"], x: -3.4, y: 0.2 },
+  { id: "capacitor", name: "Capacitor", desc: "+3 research power", currency: "matter", baseCost: 40, growth: 2.4, max: 10, requires: ["lab", "accretion"], x: -4.4, y: 1.3 },
 
-  // seeds (permanent)
-  { id: "vault", name: "Seed Vault", desc: "Start each run with Seedling and Bark", currency: "seeds", baseCost: 1, growth: 1, max: 1, requires: [], x: 0.4, y: 6.8, permanent: true },
-  { id: "germ", name: "Germination", desc: "All sap ×2", currency: "seeds", baseCost: 1, growth: 2.2, max: 12, requires: ["vault"], x: -1.2, y: 7.6, permanent: true },
-  { id: "wind", name: "Wind", desc: "Auto-tap 2×/s", currency: "seeds", baseCost: 2, growth: 1.8, max: 10, requires: ["vault"], x: 2, y: 7.6, permanent: true },
-  { id: "pollen", name: "Pollen", desc: "Leaves/s ×3", currency: "seeds", baseCost: 3, growth: 2.5, max: 8, requires: ["germ"], x: -2.6, y: 8.6, permanent: true },
-  { id: "oldgrowth", name: "Old Growth", desc: "Seeds from Shed ×1.5", currency: "seeds", baseCost: 5, growth: 3, max: 8, requires: ["germ", "wind"], x: 0.4, y: 8.8, permanent: true },
-  { id: "perennial", name: "Perennial", desc: "Each seed ever earned: +15% sap (was +10%)", currency: "seeds", baseCost: 20, growth: 1, max: 1, requires: ["wind"], x: 3.4, y: 8.6, permanent: true },
+  // fleet
+  { id: "hangar", name: "Hangar", desc: "Unlocks your fleet and sectors", currency: "energy", baseCost: 2500, growth: 1, max: 1, requires: ["fusion"], x: 4.8, y: 2.3 },
+  { id: "cannons", name: "Rail Cannons", desc: "Fleet attack ×1.5", currency: "matter", baseCost: 200, growth: 4, max: 8, requires: ["hangar"], x: 4.6, y: 3.6 },
+  { id: "plating", name: "Plating", desc: "Fleet hull ×1.5", currency: "matter", baseCost: 200, growth: 4, max: 8, requires: ["hangar"], x: 5.8, y: 3.2 },
+
+  // supernova
+  { id: "collapse", name: "Collapse", desc: "Unlocks Supernova: reset for dark matter", currency: "energy", baseCost: 5e5, growth: 1, max: 1, requires: ["pulsar", "well"], x: 0.4, y: 5.6 },
+
+  // dark matter (permanent)
+  { id: "remnant", name: "Remnant", desc: "Start each run with Ignition, Accretion and Research Lab", currency: "dark", baseCost: 1, growth: 1, max: 1, requires: [], x: 0.4, y: 6.8, permanent: true },
+  { id: "darkenergy", name: "Dark Energy", desc: "All energy ×2", currency: "dark", baseCost: 1, growth: 2.2, max: 12, requires: ["remnant"], x: -1.2, y: 7.6, permanent: true },
+  { id: "autopilot", name: "Autopilot", desc: "Auto-tap 2×/s", currency: "dark", baseCost: 2, growth: 1.8, max: 10, requires: ["remnant"], x: 2, y: 7.6, permanent: true },
+  { id: "darkflow", name: "Dark Flow", desc: "Matter/s ×3", currency: "dark", baseCost: 3, growth: 2.5, max: 8, requires: ["darkenergy"], x: -2.6, y: 8.6, permanent: true },
+  { id: "darkreactor", name: "Dark Reactor", desc: "+5 research power", currency: "dark", baseCost: 2, growth: 2, max: 10, requires: ["darkenergy"], x: -1, y: 9.4, permanent: true },
+  { id: "echo", name: "Echo", desc: "Dark matter from Supernova ×1.5", currency: "dark", baseCost: 5, growth: 3, max: 8, requires: ["darkenergy", "autopilot"], x: 0.4, y: 8.8, permanent: true },
+  { id: "afterglow", name: "Afterglow", desc: "Each dark matter ever earned: +15% energy (was +10%)", currency: "dark", baseCost: 20, growth: 1, max: 1, requires: ["autopilot"], x: 3.4, y: 8.6, permanent: true },
 ];
 
 export const NODE_MAP: Record<string, NodeDef> = Object.fromEntries(NODES.map((n) => [n.id, n]));

@@ -1,10 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { Maximize, Minus, Plus, RotateCcw } from "lucide-react";
 import { NODES, NODE_MAP, type Currency, type NodeDef } from "@/game/nodes";
 import {
-  applyTap, buy, canBuy, cost, fmt, isHinted, isUnlocked, load, lv, newGame,
-  save, seedGain, shed, stats, tapGain, tick, wipe, type GameState,
+  allocate, applyTap, buy, canBuy, cost, darkGain, equip, fmt, isHinted, isUnlocked, load, lv,
+  newGame, save, setZone, stats, supernova, tick, wipe, type GameState,
 } from "@/game/engine";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -15,47 +16,55 @@ import {
   AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { cn } from "@/lib/utils";
-import { Maximize, Minus, Plus, RotateCcw } from "lucide-react";
 import { usePanZoom, type View } from "./usePanZoom";
+import { FleetPanel, GearPanel, PANEL_W, ResearchPanel } from "./panels";
 
 const COL = 118;
 const ROW = 96;
-const NODE = 80;
-const TRUNK = 148;
-const WIDTH = 8 * COL;
-const HEIGHT = 12 * ROW;
-const pos = (n: { x: number; y: number }) => ({ left: (n.x + 4) * COL, top: (9.8 - n.y) * ROW });
-const TRUNK_POS = pos({ x: 0, y: -1.5 });
-const LEAVES_POS = pos({ x: 3.6, y: 0.1 });
-const SEEDS_POS = pos({ x: -1.9, y: 6.2 });
+const NODE = 84;
+const CORE = 148;
 const RES = 112;
+type Pt = { left: number; top: number };
+const pos = (n: { x: number; y: number }): Pt => ({ left: (n.x + 4) * COL, top: (9.8 - n.y) * ROW });
+
+const CORE_POS = pos({ x: 0, y: -1.5 });
+const MATTER_POS = pos({ x: 3.6, y: 0.1 });
+const DARK_POS = pos({ x: -1.9, y: 6.2 });
+const RESEARCH_AT: Pt = { left: -500, top: 600 };
+const FLEET_AT: Pt = { left: 1290, top: 380 };
+const GEAR_AT: Pt = { left: 1290, top: 830 };
 
 // one accent per currency, used sparingly
-const DOT: Record<Currency, string> = { sap: "bg-amber-400", leaves: "bg-emerald-400", seeds: "bg-violet-400" };
-const LINE: Record<Currency, string> = { sap: "#fbbf24", leaves: "#34d399", seeds: "#a78bfa" };
+const DOT: Record<Currency, string> = { energy: "bg-amber-300", matter: "bg-sky-400", dark: "bg-violet-400" };
+const LINE: Record<Currency, string> = { energy: "#fcd34d", matter: "#38bdf8", dark: "#a78bfa" };
+const RING: Record<Currency, string> = {
+  energy: "border-amber-300/60 shadow-[0_0_40px_-8px] shadow-amber-300/50",
+  matter: "border-sky-400/60 shadow-[0_0_32px_-8px] shadow-sky-400/50",
+  dark: "border-violet-400/60 shadow-[0_0_32px_-8px] shadow-violet-400/50",
+};
 
-// trunk near the bottom center at 100%
-const startView = (w: number, h: number): View => ({
-  s: 1,
-  x: w / 2 - TRUNK_POS.left,
-  y: h - TRUNK_POS.top - TRUNK,
-});
+// core near the bottom center at 100%
+const startView = (w: number, h: number): View => ({ s: 1, x: w / 2 - CORE_POS.left, y: h - CORE_POS.top - CORE });
 
-// fit the trunk and given nodes in the viewport
-const fitView = (nodes: NodeDef[]) => (w: number, h: number): View => {
-  const ps = [...nodes.map(pos), TRUNK_POS, LEAVES_POS, SEEDS_POS];
-  const pad = TRUNK;
-  const minX = Math.min(...ps.map((p) => p.left)) - pad;
-  const maxX = Math.max(...ps.map((p) => p.left)) + pad;
-  const minY = Math.min(...ps.map((p) => p.top)) - pad;
-  const maxY = Math.max(...ps.map((p) => p.top)) + pad;
+// fit the given points in the viewport
+const fitView = (pts: Pt[]) => (w: number, h: number): View => {
+  const pad = CORE;
+  const minX = Math.min(...pts.map((p) => p.left)) - pad;
+  const maxX = Math.max(...pts.map((p) => p.left)) + pad;
+  const minY = Math.min(...pts.map((p) => p.top)) - pad;
+  const maxY = Math.max(...pts.map((p) => p.top)) + pad;
   const s = Math.min(1.5, w / (maxX - minX), h / (maxY - minY));
   return { s, x: (w - (minX + maxX) * s) / 2, y: (h - (minY + maxY) * s) / 2 };
 };
 
-const curve = (a: { left: number; top: number }, b: { left: number; top: number }) => {
+const curve = (a: Pt, b: Pt) => {
   const my = (a.top + b.top) / 2;
   return `M${a.left},${a.top} C${a.left},${my} ${b.left},${my} ${b.left},${b.top}`;
+};
+// horizontal-leaning curve, for links into side panels
+const hcurve = (a: Pt, b: Pt) => {
+  const mx = (a.left + b.left) / 2;
+  return `M${a.left},${a.top} C${mx},${a.top} ${mx},${b.top} ${b.left},${b.top}`;
 };
 
 type Pop = { id: number; x: number; y: number; v: number };
@@ -64,7 +73,7 @@ export default function Game() {
   const [state, setState] = useState<GameState | null>(null);
   const [hovered, setHovered] = useState<string | null>(null);
   const [pops, setPops] = useState<Pop[]>([]);
-  const [confirm, setConfirm] = useState<"shed" | "wipe" | null>(null);
+  const [confirm, setConfirm] = useState<"nova" | "wipe" | null>(null);
   const stateRef = useRef<GameState | null>(null);
   const { ref: canvasRef, view, zoom, reset } = usePanZoom(startView);
 
@@ -93,10 +102,10 @@ export default function Game() {
   const onTap = useCallback((e: React.MouseEvent) => {
     const s = stateRef.current;
     if (!s) return;
-    // pop position in canvas space (trunk-local), independent of zoom
+    // pop position in core-local canvas space, independent of zoom
     const rect = e.currentTarget.getBoundingClientRect();
-    const k = TRUNK / rect.width;
-    const pop = { id: Math.random(), x: (e.clientX - rect.left) * k, y: (e.clientY - rect.top) * k, v: tapGain(s) };
+    const k = CORE / rect.width;
+    const pop = { id: Math.random(), x: (e.clientX - rect.left) * k, y: (e.clientY - rect.top) * k, v: stats(s).tap };
     setPops((p) => [...p.slice(-12), pop]);
     setTimeout(() => setPops((p) => p.filter((q) => q.id !== pop.id)), 800);
     setState((s) => (s ? applyTap(s) : s));
@@ -105,44 +114,50 @@ export default function Game() {
   if (!state) return <div className="flex flex-1 items-center justify-center text-muted-foreground">Loading…</div>;
 
   const st = stats(state);
-  const seeds = seedGain(state);
+  const dark = darkGain(state);
   const visible = NODES.filter((n) => isUnlocked(state, n) || isHinted(state, n));
-  const shedReady = lv(state, "blossom") > 0;
-  const hasLeaves = lv(state, "bark") > 0;
-  const hasSeeds = shedReady || state.seedsTotal > 0;
+  const novaReady = lv(state, "collapse") > 0;
+  const hasMatter = lv(state, "accretion") > 0;
+  const hasDark = novaReady || state.darkTotal > 0;
+  const hasLab = lv(state, "lab") > 0;
+  const hasFleet = lv(state, "hangar") > 0;
 
   const onNode = (n: NodeDef, max: boolean) => {
-    if (n.id === "blossom" && shedReady) {
-      if (seeds >= 1) setConfirm("shed");
+    if (n.id === "collapse" && novaReady) {
+      if (dark >= 1) setConfirm("nova");
       return;
     }
     setState((s) => s && buy(s, n.id, max ? 1000 : 1));
   };
 
+  const fitPoints = [
+    ...visible.map(pos), CORE_POS, MATTER_POS,
+    ...(hasLab ? [RESEARCH_AT, { left: RESEARCH_AT.left + PANEL_W, top: RESEARCH_AT.top + 420 }] : []),
+    ...(hasFleet ? [FLEET_AT, { left: GEAR_AT.left + PANEL_W, top: GEAR_AT.top + 260 }] : []),
+  ];
+
   const hov = hovered ? NODE_MAP[hovered] : null;
+  const link = (d: string, c: Currency, w = 3) => <path d={d} fill="none" stroke={LINE[c]} strokeOpacity={0.45} strokeWidth={w} />;
 
   return (
     <div
       ref={canvasRef}
-      className="tree-bg relative h-dvh w-full cursor-grab touch-none overflow-hidden select-none"
+      className="space-bg relative h-dvh w-full cursor-grab touch-none overflow-hidden select-none"
       style={{
-        backgroundSize: `${24 * view.s}px ${24 * view.s}px`,
-        backgroundPosition: `${view.x}px ${view.y}px`,
+        backgroundPosition: [0.15, 0.3, 0.5, 0.25].map((k) => `${view.x * k}px ${view.y * k}px`).join(", ") + ", 0 0, 0 0",
       }}
     >
       <div
         className="absolute top-0 left-0 origin-top-left"
-        style={{ width: WIDTH, height: HEIGHT, transform: `translate(${view.x}px, ${view.y}px) scale(${view.s})` }}
+        style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.s})` }}
       >
-        <svg className="absolute inset-0 overflow-visible" width={WIDTH} height={HEIGHT}>
-          <path d={curve(TRUNK_POS, pos(NODE_MAP.seedling))} fill="none" stroke={LINE.sap} strokeOpacity={0.5} strokeWidth={4} />
-          {hasLeaves && <path d={curve(pos(NODE_MAP.bark), LEAVES_POS)} fill="none" stroke={LINE.leaves} strokeOpacity={0.5} strokeWidth={3} />}
-          {hasSeeds && (
-            <>
-              {shedReady && <path d={curve(pos(NODE_MAP.blossom), SEEDS_POS)} fill="none" stroke={LINE.seeds} strokeOpacity={0.5} strokeWidth={3} />}
-              {state.seedsTotal > 0 && <path d={curve(SEEDS_POS, pos(NODE_MAP.vault))} fill="none" stroke={LINE.seeds} strokeOpacity={0.5} strokeWidth={3} />}
-            </>
-          )}
+        <svg className="absolute top-0 left-0 overflow-visible" width={1} height={1}>
+          {link(curve(CORE_POS, pos(NODE_MAP.ignition)), "energy", 4)}
+          {hasMatter && link(curve(pos(NODE_MAP.accretion), MATTER_POS), "matter")}
+          {novaReady && link(curve(pos(NODE_MAP.collapse), DARK_POS), "dark")}
+          {state.darkTotal > 0 && link(curve(DARK_POS, pos(NODE_MAP.remnant)), "dark")}
+          {hasLab && link(hcurve(pos(NODE_MAP.lab), { left: RESEARCH_AT.left + PANEL_W, top: RESEARCH_AT.top + 300 }), "energy", 2)}
+          {hasFleet && link(hcurve(pos(NODE_MAP.hangar), { left: FLEET_AT.left, top: FLEET_AT.top + 260 }), "matter", 2)}
           {visible.flatMap((n) =>
             n.requires
               .filter((r) => visible.includes(NODE_MAP[r]))
@@ -154,7 +169,7 @@ export default function Game() {
                     d={curve(pos(NODE_MAP[r]), pos(n))}
                     fill="none"
                     stroke={lit ? LINE[n.currency] : "var(--border)"}
-                    strokeOpacity={lit ? 0.5 : 1}
+                    strokeOpacity={lit ? 0.45 : 1}
                     strokeWidth={lit ? 2 : 1.5}
                     strokeDasharray={lit ? undefined : "4 6"}
                   />
@@ -164,27 +179,39 @@ export default function Game() {
         </svg>
 
         {/* resources */}
-        <Resource at={TRUNK_POS} size={TRUNK} currency="sap" value={state.sap} rate={st.sapPerSec + st.autoTaps * st.tap} onClick={onTap}>
+        <Resource at={CORE_POS} size={CORE} currency="energy" value={state.energy} rate={st.energyPerSec + st.autoTaps * st.tap} onClick={onTap}>
           <span className="text-[10px] text-muted-foreground">tap +{fmt(st.tap)}</span>
           {pops.map((p) => (
-            <span key={p.id} className="pop pointer-events-none absolute text-sm text-amber-300" style={{ left: p.x, top: p.y }}>
+            <span key={p.id} className="pop pointer-events-none absolute text-sm text-amber-200" style={{ left: p.x, top: p.y }}>
               +{fmt(p.v)}
             </span>
           ))}
         </Resource>
-        {hasLeaves && <Resource at={LEAVES_POS} size={RES} currency="leaves" value={state.leaves} rate={st.leavesPerSec} />}
-        {hasSeeds && (
-          <Resource at={SEEDS_POS} size={RES} currency="seeds" value={state.seeds}>
-            {seeds > 0 && <span className="text-[10px] text-muted-foreground">shed +{fmt(seeds)}</span>}
+        {hasMatter && <Resource at={MATTER_POS} size={RES} currency="matter" value={state.matter} rate={st.matterPerSec} />}
+        {hasDark && (
+          <Resource at={DARK_POS} size={RES} currency="dark" value={state.dark}>
+            {dark > 0 && <span className="text-[10px] text-muted-foreground">nova +{fmt(dark)}</span>}
           </Resource>
         )}
 
+        {/* systems */}
+        {hasLab && (
+          <ResearchPanel at={RESEARCH_AT} state={state} st={st} onAlloc={(id, d) => setState((s) => s && allocate(s, id, d))} />
+        )}
+        {hasFleet && (
+          <>
+            <FleetPanel at={FLEET_AT} state={state} st={st} onZone={(z) => setState((s) => s && setZone(s, z))} />
+            <GearPanel at={GEAR_AT} state={state} onEquip={(id) => setState((s) => s && equip(s, id))} />
+          </>
+        )}
+
+        {/* upgrades */}
         {visible.map((n) => {
           const { left, top } = pos(n);
           const unlocked = isUnlocked(state, n);
           const level = lv(state, n.id);
-          const isShed = n.id === "blossom" && shedReady;
-          const afford = isShed ? seeds >= 1 : canBuy(state, n);
+          const isNova = n.id === "collapse" && novaReady;
+          const afford = isNova ? dark >= 1 : canBuy(state, n);
           return (
             <button
               key={n.id}
@@ -192,24 +219,24 @@ export default function Game() {
               onPointerEnter={() => setHovered(n.id)}
               onPointerLeave={() => setHovered((h) => (h === n.id ? null : h))}
               className={cn(
-                "absolute flex flex-col items-center justify-center gap-1 rounded-xl border bg-card p-2 text-card-foreground shadow-xs transition-colors outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50",
-                !unlocked && "border-dashed bg-background text-muted-foreground",
-                afford && "border-foreground/40",
-                isShed && "border-violet-400/60",
+                "absolute flex flex-col items-center justify-center gap-0.5 rounded-full border bg-card px-2 text-card-foreground shadow-xs transition-colors outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50",
+                !unlocked && "border-dashed bg-background/60 text-muted-foreground",
+                afford && "border-foreground/50",
+                isNova && RING.dark,
               )}
               style={{ left: left - NODE / 2, top: top - NODE / 2, width: NODE, height: NODE }}
             >
-              {afford && <span className={cn("absolute top-1.5 right-1.5 size-1.5 rounded-full", DOT[isShed ? "seeds" : n.currency])} />}
-              <span className="text-[11px] leading-tight font-medium">{isShed ? "Shed" : unlocked ? n.name : "?"}</span>
-              {isShed ? (
-                <span className="font-mono text-[10px] text-violet-300">+{seeds} seeds</span>
+              {afford && <span className={cn("absolute top-2 right-3 size-1.5 rounded-full", DOT[isNova ? "dark" : n.currency])} />}
+              <span className="text-[11px] leading-tight font-medium">{isNova ? "Supernova" : unlocked ? n.name : "?"}</span>
+              {isNova ? (
+                <span className="font-mono text-[10px] text-violet-300">+{dark} dark</span>
               ) : (
                 unlocked && (
                   <>
                     <span className="font-mono text-[10px] text-muted-foreground">
-                      {level >= n.max ? "max" : `${fmt(cost(n, level))} ${n.currency}`}
+                      {level >= n.max ? "max" : fmt(cost(n, level))}
                     </span>
-                    <Progress value={(level / n.max) * 100} className="w-full px-1" />
+                    <Progress value={(level / n.max) * 100} className="w-11" />
                   </>
                 )
               )}
@@ -230,10 +257,10 @@ export default function Game() {
                 {isUnlocked(state, hov) ? hov.name : "???"}
               </CardTitle>
               <CardDescription>
-                {hov.id === "blossom" && shedReady
-                  ? seeds >= 1
-                    ? `Click to reset for ${seeds} seeds. Seeds and seed upgrades stay.`
-                    : "Shed needs 1M sap earned this run."
+                {hov.id === "collapse" && novaReady
+                  ? dark >= 1
+                    ? `Click to go supernova for ${dark} dark matter. Keeps dark upgrades, gear and sectors.`
+                    : "Supernova needs 1M energy earned this run."
                   : isUnlocked(state, hov)
                     ? hov.desc
                     : `Requires ${hov.requires.map((r) => NODE_MAP[r].name).join(" + ")}`}
@@ -260,7 +287,7 @@ export default function Game() {
         <Button variant="ghost" size="icon-sm" aria-label="Zoom in" onClick={() => zoom(1.25)}>
           <Plus />
         </Button>
-        <Button variant="ghost" size="icon-sm" aria-label="Fit tree" onClick={() => reset(fitView(visible))}>
+        <Button variant="ghost" size="icon-sm" aria-label="Fit everything" onClick={() => reset(fitView(fitPoints))}>
           <Maximize />
         </Button>
         <Button variant="ghost" size="icon-sm" aria-label="Wipe save" onClick={() => setConfirm("wipe")}>
@@ -271,10 +298,10 @@ export default function Game() {
       <AlertDialog open={confirm !== null} onOpenChange={(o) => !o && setConfirm(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>{confirm === "shed" ? `Shed for ${seeds} seeds?` : "Wipe save?"}</AlertDialogTitle>
+            <AlertDialogTitle>{confirm === "nova" ? `Supernova for ${dark} dark matter?` : "Wipe save?"}</AlertDialogTitle>
             <AlertDialogDescription>
-              {confirm === "shed"
-                ? "Sap, leaves and non-seed upgrades reset. Seeds and seed upgrades stay."
+              {confirm === "nova"
+                ? "Energy, matter, research and normal upgrades reset. Dark matter, dark upgrades, gear and sector progress stay."
                 : "All progress is deleted. This can't be undone."}
             </AlertDialogDescription>
           </AlertDialogHeader>
@@ -283,7 +310,7 @@ export default function Game() {
             <Button
               variant={confirm === "wipe" ? "destructive" : "default"}
               onClick={() => {
-                if (confirm === "shed") setState((s) => s && shed(s));
+                if (confirm === "nova") setState((s) => s && supernova(s));
                 else {
                   wipe();
                   setState(newGame());
@@ -291,7 +318,7 @@ export default function Game() {
                 setConfirm(null);
               }}
             >
-              {confirm === "shed" ? "Shed" : "Wipe"}
+              {confirm === "nova" ? "Supernova" : "Wipe"}
             </Button>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -300,16 +327,10 @@ export default function Game() {
   );
 }
 
-const RING: Record<Currency, string> = {
-  sap: "border-amber-400/50",
-  leaves: "border-emerald-400/50",
-  seeds: "border-violet-400/50",
-};
-
 function Resource({
   at, size, currency, value, rate, onClick, children,
 }: {
-  at: { left: number; top: number };
+  at: Pt;
   size: number;
   currency: Currency;
   value: number;
@@ -322,7 +343,7 @@ function Resource({
     <Tag
       onClick={onClick}
       className={cn(
-        "absolute flex flex-col items-center justify-center gap-0.5 rounded-full border-2 bg-card font-mono text-card-foreground shadow-lg outline-none",
+        "absolute flex flex-col items-center justify-center gap-0.5 rounded-full border-2 bg-card font-mono text-card-foreground outline-none",
         RING[currency],
         onClick && "transition-transform hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 active:scale-95",
       )}

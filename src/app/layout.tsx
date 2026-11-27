@@ -13,8 +13,8 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Canopy",
-  description: "Grow a tree, one upgrade at a time.",
+  title: "Starward",
+  description: "Build a star, research, send your fleet out.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
