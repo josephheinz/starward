@@ -1,4 +1,4 @@
-export type Currency = "energy" | "matter" | "dark" | "entropy" | "alloys" | "data";
+export type Currency = "energy" | "matter" | "dark" | "entropy" | "alloys" | "science" | "legacy";
 
 export const CURRENCY_NAME: Record<Currency, string> = {
   energy: "energy",
@@ -6,11 +6,12 @@ export const CURRENCY_NAME: Record<Currency, string> = {
   dark: "dark matter",
   entropy: "entropy",
   alloys: "alloys",
-  data: "data",
+  science: "science",
+  legacy: "legacy",
 };
 
-/** which prestige layer survives a node: run nodes reset on Supernova, dark on Black Hole; entropy and civ never */
-export type Layer = "run" | "dark" | "entropy" | "civ";
+/** which reset clears a node: run on Supernova, dark on Black Hole, civ on Ascension; entropy and legacy never */
+export type Layer = "run" | "dark" | "entropy" | "civ" | "legacy";
 
 export type NodeDef = {
   id: string;
@@ -88,14 +89,22 @@ const DEFS: Def[] = [
   { id: "spaghetti", name: "Tidal Forces", desc: "Fleet attack and hull ×1.5", currency: "entropy", baseCost: 2, growth: 3, max: 15, requires: ["secondlaw"], x: 1, y: 12, layer: "entropy" },
   { id: "primordial", name: "Primordial", desc: "Research levels survive Supernova", currency: "entropy", baseCost: 5, growth: 1, max: 1, requires: ["secondlaw"], x: 2, y: 12, layer: "entropy" },
   { id: "stellarforge", name: "Stellar Forge", desc: "Gear level cap +2", currency: "entropy", baseCost: 3, growth: 3, max: 5, requires: ["spaghetti"], x: 1, y: 13, layer: "entropy" },
-  { id: "starcharts", name: "Star Charts", desc: "Unlocks the star map: scan systems, found colonies, build a civilization that never resets", currency: "entropy", baseCost: 2, growth: 1, max: 1, requires: ["inflation"], x: -2, y: 13, layer: "entropy" },
+  { id: "starcharts", name: "Star Charts", desc: "Unlocks the star map: scan systems, found colonies, build a civilization", currency: "entropy", baseCost: 2, growth: 1, max: 1, requires: ["inflation"], x: -2, y: 13, layer: "entropy" },
 
-  // civilization (never resets)
+  // civilization (reset by Ascension)
   { id: "prefab", name: "Prefab Colonies", desc: "Colony ships cost ×0.8", currency: "alloys", baseCost: 150, growth: 3, max: 10, requires: ["starcharts"], x: -3, y: 14, layer: "civ" },
-  { id: "automation", name: "Automation", desc: "Construction ×1.4 faster", currency: "data", baseCost: 60, growth: 3, max: 10, requires: ["starcharts"], x: -2, y: 14, layer: "civ" },
+  { id: "automation", name: "Automation", desc: "Construction ×1.4 faster", currency: "science", baseCost: 60, growth: 3, max: 10, requires: ["starcharts"], x: -2, y: 14, layer: "civ" },
   { id: "trade", name: "Trade Network", desc: "Each colony's energy and matter bonus +5%", currency: "alloys", baseCost: 400, growth: 3.5, max: 15, requires: ["starcharts"], x: -1, y: 14, layer: "civ" },
-  { id: "survey", name: "Survey Drones", desc: "Scans cost ×0.7", currency: "data", baseCost: 100, growth: 3, max: 10, requires: ["prefab"], x: -3, y: 15, layer: "civ" },
+  { id: "survey", name: "Survey Drones", desc: "Scans cost ×0.7", currency: "science", baseCost: 100, growth: 3, max: 10, requires: ["prefab"], x: -3, y: 15, layer: "civ" },
   { id: "districts", name: "Districts", desc: "+1 building slot on every colony", currency: "alloys", baseCost: 2000, growth: 8, max: 3, requires: ["automation"], x: -2, y: 15, layer: "civ" },
+  // legacy (never resets)
+  { id: "heritage", name: "Heritage", desc: "Start each galaxy with Orbital Shipyards, Research Outposts and Civics", currency: "legacy", baseCost: 1, growth: 1, max: 1, requires: [], x: 0, y: 16, layer: "legacy" },
+  { id: "elder", name: "Elder Industry", desc: "Alloys ×1.5", currency: "legacy", baseCost: 1, growth: 2, max: 20, requires: ["heritage"], x: -1, y: 17, layer: "legacy" },
+  { id: "ancestral", name: "Ancestral Archives", desc: "Science ×1.5", currency: "legacy", baseCost: 1, growth: 2, max: 20, requires: ["heritage"], x: 0, y: 17, layer: "legacy" },
+  { id: "swift", name: "Swift Minds", desc: "Tech research ×1.25 faster", currency: "legacy", baseCost: 2, growth: 2, max: 15, requires: ["heritage"], x: 1, y: 17, layer: "legacy" },
+  { id: "imperial", name: "Imperial Memory", desc: "Each colony's energy and matter bonus +10%", currency: "legacy", baseCost: 3, growth: 2.5, max: 20, requires: ["elder"], x: -1, y: 18, layer: "legacy" },
+  { id: "charter", name: "Wide Charter", desc: "+1 policy slot", currency: "legacy", baseCost: 5, growth: 4, max: 2, requires: ["ancestral"], x: 0, y: 18, layer: "legacy" },
+  { id: "routes", name: "Old Routes", desc: "Colony ships cost ×0.7", currency: "legacy", baseCost: 2, growth: 3, max: 10, requires: ["swift"], x: 1, y: 18, layer: "legacy" },
   { id: "wormhole", name: "Wormhole", desc: "Gear and sector progress survive Black Hole", currency: "entropy", baseCost: 10, growth: 1, max: 1, requires: ["dilation"], x: 0, y: 13, layer: "entropy" },
 ];
 

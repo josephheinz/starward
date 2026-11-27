@@ -2,9 +2,12 @@
 // Run: npx tsx scripts/sim.ts [hours] [taps/s] [minutes of tapping]
 import { NODES } from "../src/game/nodes";
 import { LABS, SHIPS, ZONES } from "../src/game/content";
+import { BUILDINGS, type BuildingId } from "../src/game/galaxy";
+import { TECHS, type PolicyId } from "../src/game/tech";
 import {
   allocate, applyTap, autoEquip, blackHole, forgeAll, buy, canBuy, cost, darkGain, labUnlocked, lv, newGame, setShip, setZone, shipUnlocked,
-  entropyGain, stats, galaxy, civUnlocked, sysState, slotCount, canScan, scan, canColonize, colonize, canBuild, startBuild, civStats, supernova, tick, type GameState,
+  entropyGain, stats, galaxy, civUnlocked, sysState, slotCount, canScan, scan, canColonize, colonize, canBuild, startBuild, civStats,
+  buildable, canQueue, queueTech, canStudy, studyAnomaly, togglePolicy, policySlots, legacyGain, ascend, hasTech, wonderBuilt, demolish, supernova, tick, type GameState,
 } from "../src/game/engine";
 
 const HOURS = Number(process.argv[2] ?? 24);
@@ -32,6 +35,45 @@ function bestZone(st: ReturnType<typeof stats>) {
   }
   return best;
 }
+
+const WONDERS: BuildingId[] = ["archive", "dyson", "ring", "gate"];
+const SPECIAL: BuildingId[] = ["foundry", "extractor", "siphon", "digsite", "farm"];
+const POLICY_PICK: PolicyId[] = ["academic", "mercantile", "expansion"];
+
+function civBot(s: GameState): GameState {
+  const g = galaxy(s);
+  for (const x of g.systems) if (canColonize(s, x.id)) s = colonize(s, x.id);
+  const frontier = g.systems.filter((x) => canScan(s, x.id));
+  if (frontier.length) s = scan(s, frontier[0].id);
+  for (const tch of [...TECHS].sort((a, b) => a.cost - b.cost)) if (canQueue(s, tch.id)) s = queueTech(s, tch.id);
+  for (const x of g.systems) if (canStudy(s, x.id)) s = studyAnomaly(s, x.id, x.anomaly === "lost" ? 0 : 1);
+  for (const p of POLICY_PICK) if (s.civ.policies.length < policySlots(s) && !s.civ.policies.includes(p)) s = togglePolicy(s, p);
+
+  const c = civStats(s).counts;
+  const n = (b: BuildingId) => c[b] ?? 0;
+  for (const x of g.systems) {
+    const ss = sysState(s, x.id);
+    if (!ss.owned || ss.build) continue;
+    let slot = Array.from({ length: slotCount(s, x.id) }, (_, i) => i).find((i) => !(ss.buildings ?? [])[i]);
+    // once a specialized building is available, replace a mine/lab with it
+    const special = SPECIAL.find((b) => buildable(s, x.id, b) && !(ss.buildings ?? []).includes(b));
+    if (slot === undefined && special) {
+      slot = (ss.buildings ?? []).findIndex((b) => b === "mine" || b === "lab");
+      if (slot >= 0) s = demolish(s, x.id, slot);
+      else continue;
+    }
+    if (slot === undefined) continue;
+    const wonder = WONDERS.find((w) => buildable(s, x.id, w) && canBuild(s, x.id, slot!, w));
+    const pick: BuildingId =
+      wonder ?? special ??
+      (!n("shipyard") && buildable(s, x.id, "shipyard") ? "shipyard"
+        : n("outpost") < 2 && buildable(s, x.id, "outpost") ? "outpost"
+        : n("mine") <= n("lab") * 1.5 ? "mine" : n("habitat") < n("lab") / 2 ? "habitat" : "lab");
+    if (canBuild(s, x.id, slot, pick)) s = startBuild(s, x.id, slot, pick);
+  }
+  return s;
+}
+void BUILDINGS;
 
 const PRESTIGE = new Set(["collapse", "horizon"]);
 let novasThisLog = 0;
@@ -73,26 +115,17 @@ for (let t = 0; t < HOURS * 3600; t += DT) {
     s = best;
   }
 
-  // civ: colonize, scan the frontier, fill empty slots (mines first, then labs, habitats)
-  if (civUnlocked(s) && t % 10 === 0) {
-    const g = galaxy(s);
-    for (const x of g.systems) if (canColonize(s, x.id)) s = colonize(s, x.id);
-    const frontier = g.systems.filter((x) => canScan(s, x.id));
-    if (frontier.length) s = scan(s, frontier[0].id);
-    const c = civStats(s).counts;
-    for (const x of g.systems) {
-      const ss = sysState(s, x.id);
-      if (!ss.owned || ss.build) continue;
-      const slot = Array.from({ length: slotCount(s, x.id) }, (_, i) => i).find((i) => !(ss.buildings ?? [])[i]);
-      if (slot === undefined) continue;
-      const pick = c.mine <= c.lab * 1.5 ? "mine" : c.habitat < c.lab / 2 ? "habitat" : "lab";
-      if (canBuild(s, x.id, slot, pick)) s = startBuild(s, x.id, slot, pick);
-    }
-  }
+  // civ: colonize, scan, research everything in order, fill slots, study anomalies, adopt policies
+  if (civUnlocked(s) && t % 10 === 0) s = civBot(s);
 
   if (lv(s, "hangar")) {
     const z = bestZone(st);
     if (s.fleet.zone !== z) s = setZone(s, z);
+  }
+
+  if (legacyGain(s) > 0) {
+    mark(t, `asc${s.ascensions + 1}`, `ASCENSION #${s.ascensions + 1}: +${legacyGain(s)} legacy`);
+    s = ascend(s);
   }
 
   // prestige when it would at least grow the layer's total by half
@@ -116,9 +149,11 @@ for (let t = 0; t < HOURS * 3600; t += DT) {
   if (lv(s, "observatory")) mark(t, "observatory", "observatory");
   if (lv(s, "horizon")) mark(t, "horizon", "event horizon bought");
   if (civUnlocked(s)) mark(t, "civ", "star charts");
-  for (const n of [2, 5, 10, 20, 36]) if (civStats(s).colonies >= n) mark(t, `col${n}`, `${n} colonies`);
+  for (const n of [2, 5, 10, 20, 30]) if (civStats(s).colonies >= n) mark(t, `col${n}`, `${n} colonies`);
+  for (const tch of TECHS) if (hasTech(s, tch.id)) mark(t, `tech-${tch.id}`, `tech: ${tch.name}`);
+  for (const w of WONDERS) if (wonderBuilt(s, w)) mark(t, `w-${w}`, `WONDER: ${w}`);
   for (let i = 1; i < ZONES.length; i++) if (s.fleet.maxZone >= i) mark(t, `zone${i}`, `sector ${i + 1} unlocked`);
-  for (const layer of ["run", "dark", "entropy", "civ"] as const) {
+  for (const layer of ["run", "dark", "entropy", "civ", "legacy"] as const) {
     const ns = NODES.filter((n) => n.layer === layer);
     if (ns.every((n) => lv(s, n.id) >= n.max)) mark(t, `max-${layer}`, `all ${layer} nodes maxed`);
   }
@@ -126,8 +161,9 @@ for (let t = 0; t < HOURS * 3600; t += DT) {
     const maxed = NODES.filter((n) => lv(s, n.id) >= n.max).length;
     console.log(
       `${fmtT(t).padStart(7)}  · e/s ${stats(s).energyPerSec.toExponential(1)}  dark ${s.darkTotal}  entropy ${s.entropyTotal}  ` +
-        `col ${civStats(s).colonies} alloys ${s.alloys.toFixed(0)}  zone ${s.fleet.maxZone + 1}  novas +${novasThisLog}  maxed ${maxed}/${NODES.length}`,
+        `col ${civStats(s).colonies} al ${s.alloys.toExponential(1)} sci ${s.science.toExponential(1)} ${JSON.stringify(Object.fromEntries(Object.entries(s.civ.res).map(([k, v]) => [k[0], Math.round(v)])))}  zone ${s.fleet.maxZone + 1}  novas +${novasThisLog}  maxed ${maxed}/${NODES.length}`,
     );
     novasThisLog = 0;
+    if (civUnlocked(s)) console.log(`         queue ${s.civ.queue.join(",")} | ${JSON.stringify(civStats(s).counts)}`);
   }
 }

@@ -1,5 +1,6 @@
 import { NODES, NODE_MAP, type NodeDef } from "./nodes";
-import { BUILDINGS, BUILDING_GROWTH, COLONY_TRAVEL_S, SYS_TYPES, galaxyFor, type BuildingId } from "./galaxy";
+import { civStats, newCiv, tickCiv, withHome, legacyGain, type Civ } from "./civ";
+import { TECHS } from "./tech";
 import {
   ITEM_MAP, KILLS_TO_ADVANCE, LABS, RESPAWN_S, SHIP_MAP, ZONES,
   BASE_ITEM_CAP, ITEM_CAP_PER_FORGE, itemKey, keyValue, parseKey,
@@ -32,22 +33,6 @@ export type Fleet = {
   downFor: number;
 };
 
-export type SysState = {
-  scanned?: boolean;
-  owned?: boolean;
-  buildings?: (BuildingId | null)[];
-  /** one construction at a time per colony */
-  build?: { slot: number; id: BuildingId; progress: number };
-};
-
-/** the civilization: never resets */
-export type Civ = {
-  seed: number;
-  sys: Record<number, SysState>;
-  /** colony ships in flight along a hyperlane */
-  travel: { from: number; to: number; progress: number }[];
-};
-
 export type GameState = {
   energy: number;
   matter: number;
@@ -57,10 +42,16 @@ export type GameState = {
   /** entropy: earned on Black Hole, never reset */
   entropy: number;
   entropyTotal: number;
-  /** civilization resources, never reset */
+  /** civilization: survives Supernova and Black Hole, reset by Ascension */
   alloys: number;
-  data: number;
+  science: number;
   civ: Civ;
+  /** legacy: earned on Ascension, never reset */
+  legacy: number;
+  legacyTotal: number;
+  ascensions: number;
+  /** hulls researched at a Shipyard, kept forever */
+  hulls: string[];
   runEnergy: number;
   levels: Record<string, number>;
   supernovas: number;
@@ -88,7 +79,7 @@ const newFleet = (): Fleet => ({ zone: 0, maxZone: 0, kills: ZONES.map(() => 0),
 export function newGame(): GameState {
   return {
     energy: 0, matter: 0, dark: 0, darkTotal: 0, entropy: 0, entropyTotal: 0, runEnergy: 0,
-    alloys: 0, data: 0, civ: { seed: Math.floor(Math.random() * 2 ** 31), sys: {}, travel: [] },
+    alloys: 0, science: 0, civ: newCiv(), legacy: 0, legacyTotal: 0, ascensions: 0, hulls: [],
     levels: {}, supernovas: 0, blackHoles: 0,
     labs: newLabs(), fleet: newFleet(), inv: {}, ship: "skiff", equipped: emptySlots("skiff"), lastDrop: null, lastTick: Date.now(),
   };
@@ -127,10 +118,10 @@ export function stats(s: GameState) {
   const matterPerSec =
     (0.5 * l("accretion") + l("miner")) * 1.6 ** l("comet") * 1.5 ** l("darkflow") * labMult(s, "synthesis") *
     (1 + gear(s, "matter") / 100) * civ.bonus;
-  const fleetMult = 1.4 ** l("armada") * 1.5 ** l("spaghetti");
+  const fleetMult = 1.4 ** l("armada") * 1.5 ** l("spaghetti") * civ.fleetMult;
   const attack = (5 + gear(s, "attack")) * labMult(s, "weapons") * 1.3 ** l("cannons") * 1.4 ** l("targeting") * fleetMult;
   const maxHull = (50 + gear(s, "hull")) * labMult(s, "shields") * 1.3 ** l("plating") * fleetMult;
-  const power = (l("lab") ? 5 : 0) + 2 * l("capacitor") + 3 * l("darkreactor");
+  const power = (l("lab") ? 5 : 0) + 2 * l("capacitor") + 3 * l("darkreactor") + civ.power;
   const powerUsed = LABS.reduce((a, lab) => a + (s.labs[lab.id]?.alloc ?? 0), 0);
   return {
     energyPerSec, tap, matterPerSec, darkBonus,
@@ -150,6 +141,7 @@ export const cost = (n: NodeDef, level: number) => Math.ceil(n.baseCost * n.grow
 export function isUnlocked(s: GameState, n: NodeDef) {
   if (n.id === "remnant") return s.darkTotal > 0 || lv(s, "secondlaw") > 0;
   if (n.id === "secondlaw") return s.entropyTotal > 0;
+  if (n.id === "heritage") return s.legacyTotal > 0;
   return n.requires.every((r) => lv(s, r) > 0);
 }
 
@@ -157,6 +149,7 @@ export function isUnlocked(s: GameState, n: NodeDef) {
 export function isHinted(s: GameState, n: NodeDef) {
   if (n.id === "remnant") return lv(s, "collapse") > 0;
   if (n.id === "secondlaw") return lv(s, "horizon") > 0;
+  if (n.id === "heritage") return s.civ.techs.includes("unification");
   return n.requires.some((r) => lv(s, r) > 0);
 }
 
@@ -319,6 +312,12 @@ const keepLayers = (s: GameState, layers: string[]) => {
   return kept;
 };
 
+/** what Supernova and Black Hole leave alone */
+const keepCiv = (s: GameState) => ({
+  alloys: s.alloys, science: s.science, civ: s.civ,
+  legacy: s.legacy, legacyTotal: s.legacyTotal, ascensions: s.ascensions, hulls: s.hulls,
+});
+
 /** resets the run; keeps dark and entropy layers, gear and sector progress */
 export function supernova(s: GameState): GameState {
   const gain = darkGain(s);
@@ -332,10 +331,8 @@ export function supernova(s: GameState): GameState {
     entropyTotal: s.entropyTotal,
     supernovas: s.supernovas + 1,
     blackHoles: s.blackHoles,
-    levels: keepLayers(s, ["dark", "entropy", "civ"]),
-    alloys: s.alloys,
-    data: s.data,
-    civ: s.civ,
+    levels: keepLayers(s, ["dark", "entropy", "civ", "legacy"]),
+    ...keepCiv(s),
     labs: keepLabs ? s.labs : newLabs(),
     inv: s.inv,
     ship: s.ship,
@@ -363,10 +360,8 @@ export function blackHole(s: GameState): GameState {
     entropyTotal: s.entropyTotal + gain,
     supernovas: s.supernovas,
     blackHoles: s.blackHoles + 1,
-    levels: keepLayers(s, ["entropy", "civ"]),
-    alloys: s.alloys,
-    data: s.data,
-    civ: s.civ,
+    levels: keepLayers(s, ["entropy", "civ", "legacy"]),
+    ...keepCiv(s),
     labs: lv(s, "primordial") ? s.labs : fresh.labs,
     inv: wormhole ? s.inv : {},
     ship: wormhole ? s.ship : "skiff",
@@ -377,9 +372,27 @@ export function blackHole(s: GameState): GameState {
   });
 }
 
+/** new, larger galaxy: civilization and civ upgrades reset, everything else stays */
+export function ascend(s: GameState): GameState {
+  const gain = legacyGain(s);
+  if (gain < 1) return s;
+  const levels = Object.fromEntries(Object.entries(s.levels).filter(([id]) => NODE_MAP[id]?.layer !== "civ"));
+  return withHome({
+    ...s,
+    levels,
+    alloys: 0,
+    science: 0,
+    civ: newCiv(s.ascensions + 1),
+    legacy: s.legacy + gain,
+    legacyTotal: s.legacyTotal + gain,
+    ascensions: s.ascensions + 1,
+  });
+}
+
 // ---------- ships & gear ----------
 
-export const shipUnlocked = (s: GameState, id: string) => s.fleet.maxZone >= SHIP_MAP[id].unlockZone;
+export const shipUnlocked = (s: GameState, id: string) =>
+  SHIP_MAP[id].tech ? s.hulls.includes(id) : s.fleet.maxZone >= SHIP_MAP[id].unlockZone;
 
 function addInv(inv: Record<string, number>, key: string, n: number) {
   const next = { ...inv, [key]: (inv[key] ?? 0) + n };
@@ -478,6 +491,10 @@ function migrateNames(raw: Record<string, unknown>) {
     delete raw.sing;
     delete raw.singTotal;
   }
+  if ("data" in raw) {
+    raw.science = raw.data;
+    delete raw.data;
+  }
   const levels = raw.levels as Record<string, number> | undefined;
   if (levels?.singcore) {
     levels.secondlaw = levels.singcore;
@@ -517,10 +534,12 @@ export function load(): GameState {
       inv,
       equipped,
       labs: { ...base.labs, ...parsed.labs },
-      civ: { ...base.civ, ...parsed.civ },
+      // galaxies from before traits are regenerated
+      civ: parsed.civ?.v === 2 ? { ...base.civ, ...parsed.civ } : base.civ,
+      hulls: parsed.hulls ?? [],
       fleet: { ...base.fleet, ...parsed.fleet, kills: ZONES.map((_, i) => parsed.fleet?.kills?.[i] ?? 0) },
     };
-    return { ...advance(s, (Date.now() - s.lastTick) / 1000), lastTick: Date.now() };
+    return { ...advance(withHome(s), (Date.now() - s.lastTick) / 1000), lastTick: Date.now() };
   } catch {
     return newGame();
   }
@@ -542,122 +561,6 @@ export function fmt(n: number): string {
   return `${v.toFixed(v < 10 ? 2 : v < 100 ? 1 : 0)}${SUFFIXES[tier]}`;
 }
 
-// ---------- civilization ----------
-
-export const galaxy = (s: GameState) => galaxyFor(s.civ.seed);
-export const civUnlocked = (s: GameState) => lv(s, "starcharts") > 0;
-export const sysState = (s: GameState, id: number): SysState => s.civ.sys[id] ?? {};
-export const slotCount = (s: GameState, id: number) => galaxy(s).systems[id].slots + lv(s, "districts");
-
-/** the home colony appears with a Mine and a Lab once Star Charts is bought */
-function withHome(s: GameState): GameState {
-  if (!civUnlocked(s)) return s;
-  const home = galaxy(s).home;
-  if (s.civ.sys[home]?.owned) return s;
-  const buildings: (BuildingId | null)[] = Array(galaxy(s).systems[home].slots).fill(null);
-  buildings[0] = "mine";
-  buildings[1] = "lab";
-  return { ...s, civ: { ...s.civ, sys: { ...s.civ.sys, [home]: { scanned: true, owned: true, buildings } } } };
-}
-
-const ownedIds = (s: GameState) => Object.keys(s.civ.sys).map(Number).filter((id) => s.civ.sys[id].owned);
-
-/** next to one of your colonies */
-export const isFrontier = (s: GameState, id: number) =>
-  galaxy(s).systems[id].lanes.some((n) => s.civ.sys[n]?.owned);
-
-export function civStats(s: GameState) {
-  let alloysPerSec = 0, dataPerSec = 0, habitats = 0, colonies = 0;
-  const counts: Record<BuildingId, number> = { mine: 0, lab: 0, habitat: 0 };
-  for (const id of ownedIds(s)) {
-    colonies++;
-    const t = SYS_TYPES[galaxy(s).systems[id].type];
-    for (const b of s.civ.sys[id].buildings ?? []) {
-      if (!b) continue;
-      counts[b]++;
-      if (b === "mine") alloysPerSec += t.alloy;
-      if (b === "lab") dataPerSec += 0.5 * t.data;
-      if (b === "habitat") habitats++;
-    }
-  }
-  const bonus = 1 + colonies * (0.1 + 0.05 * lv(s, "trade")) + 0.03 * habitats;
-  return { alloysPerSec, dataPerSec, colonies, counts, bonus };
-}
-
-export const scanCost = (s: GameState) =>
-  Math.ceil(5 * 1.45 ** Object.values(s.civ.sys).filter((x) => x.scanned).length * 0.7 ** lv(s, "survey"));
-export const colonyCost = (s: GameState) =>
-  Math.ceil(40 * 1.7 ** (civStats(s).colonies + s.civ.travel.length) * 0.8 ** lv(s, "prefab"));
-export const buildCost = (s: GameState, id: BuildingId) =>
-  Math.ceil(BUILDINGS[id].cost * BUILDING_GROWTH ** civStats(s).counts[id]);
-export const buildTime = (s: GameState, id: BuildingId) => BUILDINGS[id].time / 1.4 ** lv(s, "automation");
-
-const setSys = (s: GameState, id: number, patch: SysState): GameState => ({
-  ...s,
-  civ: { ...s.civ, sys: { ...s.civ.sys, [id]: { ...s.civ.sys[id], ...patch } } },
-});
-
-export function canScan(s: GameState, id: number) {
-  return civUnlocked(s) && !sysState(s, id).scanned && isFrontier(s, id) && s.data >= scanCost(s);
-}
-export function scan(s: GameState, id: number): GameState {
-  if (!canScan(s, id)) return s;
-  return setSys({ ...s, data: s.data - scanCost(s) }, id, { scanned: true });
-}
-
-export const inFlight = (s: GameState, id: number) => s.civ.travel.some((t) => t.to === id);
-export function canColonize(s: GameState, id: number) {
-  const st = sysState(s, id);
-  return st.scanned && !st.owned && !inFlight(s, id) && isFrontier(s, id) && s.alloys >= colonyCost(s);
-}
-/** launch a colony ship from the nearest owned neighbour */
-export function colonize(s: GameState, id: number): GameState {
-  if (!canColonize(s, id)) return s;
-  const from = galaxy(s).systems[id].lanes.find((n) => s.civ.sys[n]?.owned)!;
-  const cost = colonyCost(s);
-  return { ...s, alloys: s.alloys - cost, civ: { ...s.civ, travel: [...s.civ.travel, { from, to: id, progress: 0 }] } };
-}
-
-export function canBuild(s: GameState, sys: number, slot: number, id: BuildingId) {
-  const st = sysState(s, sys);
-  return !!st.owned && !st.build && !(st.buildings ?? [])[slot] && slot < slotCount(s, sys) && s.alloys >= buildCost(s, id);
-}
-export function startBuild(s: GameState, sys: number, slot: number, id: BuildingId): GameState {
-  if (!canBuild(s, sys, slot, id)) return s;
-  return setSys({ ...s, alloys: s.alloys - buildCost(s, id) }, sys, { build: { slot, id, progress: 0 } });
-}
-
-function tickCiv(s: GameState, dt: number, civ: ReturnType<typeof civStats>): GameState {
-  if (!civUnlocked(s)) return s;
-  const sys = { ...s.civ.sys };
-  // construction
-  for (const key of Object.keys(sys)) {
-    const st = sys[+key];
-    if (!st.build) continue;
-    const progress = st.build.progress + dt / buildTime(s, st.build.id);
-    if (progress < 1) {
-      sys[+key] = { ...st, build: { ...st.build, progress } };
-    } else {
-      const buildings = [...(st.buildings ?? [])];
-      buildings[st.build.slot] = st.build.id;
-      sys[+key] = { ...st, buildings, build: undefined };
-    }
-  }
-  // colony ships
-  const travel: Civ["travel"] = [];
-  for (const t of s.civ.travel) {
-    const progress = t.progress + dt / COLONY_TRAVEL_S;
-    if (progress < 1) travel.push({ ...t, progress });
-    else sys[t.to] = { ...sys[t.to], scanned: true, owned: true, buildings: [] };
-  }
-  return {
-    ...s,
-    alloys: s.alloys + civ.alloysPerSec * dt,
-    data: s.data + civ.dataPerSec * dt,
-    civ: { ...s.civ, sys, travel },
-  };
-}
-
 // ---------- dev ----------
 
 /** everything maxed: all upgrades, deep research, every sector, top gear (dev console only) */
@@ -671,11 +574,19 @@ export function devMaxAll(s: GameState): GameState {
     ...s,
     levels,
     labs,
-    energy: 1e30, matter: 1e25, dark: 1e12, darkTotal: 1e12, entropy: 1e6, entropyTotal: 1e6, runEnergy: 1e30, alloys: 1e6, data: 1e6,
+    energy: 1e30, matter: 1e25, dark: 1e12, darkTotal: 1e12, entropy: 1e6, entropyTotal: 1e6, runEnergy: 1e30, alloys: 1e7, science: 1e7, legacy: 100, legacyTotal: 100,
     fleet: { ...s.fleet, zone: lastZone, maxZone: lastZone, kills: ZONES.map(() => 10), enemyHp: ZONES[lastZone].hp, hull: -1, downFor: 0 },
     inv,
     ship: "dreadnought",
     equipped: emptySlots("dreadnought"),
   };
-  return withHome(autoEquip(next));
+  const civ = {
+    ...s.civ,
+    techs: TECHS.map((t) => t.id),
+    queue: [],
+    res: { crystals: 1e4, plasma: 1e4, relics: 1e4, biomass: 1e4 },
+  };
+  return withHome(autoEquip({ ...next, civ, hulls: ["corsair", "carrier", "leviathan"] }));
 }
+
+export * from "./civ";

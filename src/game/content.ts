@@ -121,6 +121,8 @@ export type ShipDef = {
   desc: string;
   /** zone index that must be unlocked to fly it */
   unlockZone: number;
+  /** civ tech that unlocks it instead of a sector */
+  tech?: string;
   /** slot centers in the 276×170 ship view */
   slots: ShipSlot[];
   /** hull outline in the same 276×170 space, nose pointing right */
@@ -186,6 +188,54 @@ export const SHIPS: ShipDef[] = [
       { type: "engine", x: 46, y: 85 },
     ],
     outline: "M272,85 L258,60 L226,56 L220,12 L112,8 L72,40 L18,54 L8,85 L18,116 L72,130 L112,162 L220,158 L226,114 L258,110 Z",
+  },
+  // researched at a Shipyard
+  {
+    id: "corsair", name: "Corsair", desc: "Six weapon mounts, thin hull", unlockZone: 0, tech: "corsair",
+    slots: [
+      { type: "weapon", x: 228, y: 85 },
+      { type: "weapon", x: 182, y: 50 },
+      { type: "weapon", x: 182, y: 120 },
+      { type: "weapon", x: 136, y: 34 },
+      { type: "weapon", x: 136, y: 85 },
+      { type: "weapon", x: 136, y: 136 },
+      { type: "engine", x: 70, y: 85 },
+    ],
+    outline: "M270,85 L232,56 L204,40 L172,10 L108,10 L96,54 L40,62 L22,85 L40,108 L96,116 L108,160 L172,160 L204,130 L232,114 Z",
+  },
+  {
+    id: "carrier", name: "Carrier", desc: "Ten balanced slots", unlockZone: 0, tech: "carrier",
+    slots: [
+      { type: "weapon", x: 230, y: 85 },
+      { type: "weapon", x: 188, y: 40 },
+      { type: "weapon", x: 188, y: 130 },
+      { type: "hull", x: 140, y: 40 },
+      { type: "hull", x: 140, y: 85 },
+      { type: "hull", x: 140, y: 130 },
+      { type: "scanner", x: 92, y: 52 },
+      { type: "scanner", x: 92, y: 118 },
+      { type: "engine", x: 44, y: 60 },
+      { type: "engine", x: 44, y: 110 },
+    ],
+    outline: "M262,85 L246,46 L214,14 L66,12 L28,30 L14,58 L14,112 L28,140 L66,158 L214,156 L246,124 Z",
+  },
+  {
+    id: "leviathan", name: "Leviathan", desc: "Twelve slots, built to last", unlockZone: 0, tech: "leviathan",
+    slots: [
+      { type: "weapon", x: 242, y: 85 },
+      { type: "weapon", x: 198, y: 36 },
+      { type: "weapon", x: 198, y: 85 },
+      { type: "weapon", x: 198, y: 134 },
+      { type: "hull", x: 150, y: 36 },
+      { type: "hull", x: 150, y: 85 },
+      { type: "hull", x: 150, y: 134 },
+      { type: "hull", x: 102, y: 36 },
+      { type: "hull", x: 102, y: 134 },
+      { type: "scanner", x: 102, y: 85 },
+      { type: "scanner", x: 54, y: 60 },
+      { type: "engine", x: 54, y: 110 },
+    ],
+    outline: "M272,85 L264,56 L230,8 L78,6 L34,28 L10,56 L6,85 L10,114 L34,142 L78,164 L230,162 L264,114 Z",
   },
 ];
 

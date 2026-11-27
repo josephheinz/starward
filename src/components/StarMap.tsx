@@ -1,38 +1,93 @@
 "use client";
 
 import { useState } from "react";
-import { FlaskConical, Home, Lock, Pickaxe, Plus, Radar, Rocket } from "lucide-react";
+import {
+  Atom, Box, Check, CircleAlert, Flame, Landmark, Leaf, Factory, FlaskConical, Gem, Home, Infinity as InfinityIcon, Library, Lock, Orbit, Pickaxe, Plus, Radar,
+  Rocket, Satellite, Ship, Shovel, Sprout, Sun, Trash2, Wind, X,
+} from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import { cn } from "@/lib/utils";
-import { BUILDINGS, BUILDING_IDS, COLONY_TRAVEL_S, MAP_H, MAP_W, SYS_TYPES, type BuildingId } from "@/game/galaxy";
 import {
-  buildCost, buildTime, canBuild, canColonize, canScan, colonyCost, fmt, galaxy, inFlight, isFrontier, scanCost,
-  slotCount, sysState, type GameState, type stats,
+  ANOMALIES, BUILDINGS, BUILDING_IDS, COLONY_TRAVEL_S, RARES, RES_COLOR, SYS_TYPES, TRAITS,
+  type BuildingId, type Res,
+} from "@/game/galaxy";
+import { POLICIES, POLICY_IDS, TECHS, TECH_MAP, type PolicyId } from "@/game/tech";
+import {
+  buildCost, buildTime, buildable, canBuild, canColonize, canQueue, canScan, canStudy, colonyCost, fmt, galaxy, hasTech, have,
+  inFlight, isFrontier, legacyGain, policySlots, scanCost, slotCount, sysState, techBlocked, techCost, techTime,
+  type Cost, type GameState, type stats,
 } from "@/game/engine";
 
 type Stats = ReturnType<typeof stats>;
 type At = { left: number; top: number };
 
-export const STAR_MAP_W = MAP_W + 340 + 24;
-export const STAR_MAP_H = MAP_H + 110;
+const SIDE_W = 320;
+/** star map card size for the current galaxy */
+export const starMapSize = (s: GameState) => {
+  const g = galaxy(s);
+  return { w: g.w + SIDE_W + 64, h: g.h + 110 };
+};
 
-const BUILDING_ICON: Record<BuildingId, typeof Pickaxe> = { mine: Pickaxe, lab: FlaskConical, habitat: Home };
+export const BUILDING_ICON: Record<BuildingId, typeof Pickaxe> = {
+  mine: Pickaxe, lab: FlaskConical, habitat: Home, shipyard: Ship, outpost: Satellite, foundry: Factory,
+  extractor: Gem, siphon: Wind, digsite: Shovel, farm: Sprout, dyson: Sun, ring: Orbit, archive: Library, gate: InfinityIcon,
+};
 const CIV = "#34d399";
 
-export function StarMap({ at, state, st, onScan, onColonize, onBuild }: {
+const RES_ICON: Record<Res, typeof Pickaxe> = {
+  alloys: Box, science: Atom, crystals: Gem, plasma: Flame, relics: Landmark, biomass: Leaf,
+};
+/** colored icon for a resource; the name shows on hover */
+export function ResIcon({ r, className }: { r: Res; className?: string }) {
+  const Icon = RES_ICON[r];
+  return (
+    <span title={r} className="inline-flex">
+      <Icon className={cn("size-3 shrink-0", className)} style={{ color: RES_COLOR[r] }} aria-label={r} />
+    </span>
+  );
+}
+
+export function fmtTime(sec: number) {
+  if (sec < 60) return `${Math.ceil(sec)}s`;
+  if (sec < 3600) return `${Math.floor(sec / 60)}m${sec % 60 >= 1 ? ` ${Math.floor(sec % 60)}s` : ""}`;
+  return `${Math.floor(sec / 3600)}h ${Math.floor((sec % 3600) / 60)}m`;
+}
+
+function CostLine({ cost, state }: { cost: Cost; state: GameState }) {
+  return (
+    <span className="inline-flex flex-wrap gap-x-2">
+      {(Object.entries(cost) as [Res, number][]).map(([r, v]) => (
+        <span key={r} title={r} className={cn("inline-flex items-center gap-1 font-mono text-xs", have(state, r) < v && "text-destructive")}>
+          <ResIcon r={r} />
+          {fmt(v)}
+        </span>
+      ))}
+    </span>
+  );
+}
+
+// ---------- star map ----------
+
+export function StarMap({ at, state, st, onScan, onColonize, onBuild, onDemolish, onStudy, onAscend }: {
   at: At;
   state: GameState;
   st: Stats;
   onScan: (id: number) => void;
   onColonize: (id: number) => void;
   onBuild: (sys: number, slot: number, id: BuildingId) => void;
+  onDemolish: (sys: number, slot: number) => void;
+  onStudy: (sys: number, option: 0 | 1) => void;
+  onAscend: () => void;
 }) {
   const g = galaxy(state);
   const [selected, setSelected] = useState<number>(g.home);
+  const sel = selected < g.systems.length ? selected : g.home;
   const civ = st.civ;
+  const legacy = legacyGain(state);
+  const { w } = starMapSize(state);
 
   // fog: you see your colonies, what you've scanned, and anything one jump from a colony
   const visible = (id: number) => {
@@ -41,28 +96,41 @@ export function StarMap({ at, state, st, onScan, onColonize, onBuild }: {
   };
 
   return (
-    <Card size="sm" className="absolute shadow-lg" style={{ left: at.left, top: at.top, width: STAR_MAP_W }}>
+    <Card size="sm" className="absolute shadow-lg" style={{ left: at.left, top: at.top, width: w }}>
       <CardHeader>
         <CardTitle>Star Map</CardTitle>
-        <CardDescription className="flex flex-wrap gap-x-4 font-mono text-xs">
-          <span><span className="text-orange-300">{fmt(state.alloys)}</span> alloys +{fmt(civ.alloysPerSec)}/s</span>
-          <span><span className="text-teal-300">{fmt(state.data)}</span> data +{fmt(civ.dataPerSec)}/s</span>
+        <CardDescription className="flex flex-wrap items-center gap-x-4 gap-y-1 font-mono text-xs">
+          <span className="inline-flex items-center gap-1"><ResIcon r="alloys" />{fmt(state.alloys)} alloys +{fmt(civ.alloysPerSec)}/s</span>
+          <span className="inline-flex items-center gap-1"><ResIcon r="science" />{fmt(state.science)} science +{fmt(civ.sciencePerSec)}/s</span>
+          {RARES.filter((r) => state.civ.res[r] > 0 || civ.rares[r] > 0).map((r) => (
+            <span key={r} className="inline-flex items-center gap-1">
+              <ResIcon r={r} />
+              {fmt(state.civ.res[r])} {r} +{fmt(civ.rares[r])}/s
+            </span>
+          ))}
           <span>{civ.colonies} colonies</span>
           <span>×{civ.bonus.toFixed(2)} energy and matter</span>
         </CardDescription>
+        {legacy > 0 && (
+          <CardAction>
+            <Button size="sm" onClick={onAscend}>
+              <InfinityIcon /> Ascend +{legacy} legacy
+            </Button>
+          </CardAction>
+        )}
       </CardHeader>
       <CardContent className="flex gap-6">
         {/* the map */}
         <div
           className="relative shrink-0 overflow-hidden rounded-lg border"
           style={{
-            width: MAP_W,
-            height: MAP_H,
+            width: g.w,
+            height: g.h,
             background:
               "radial-gradient(ellipse at 30% 40%, rgb(124 58 237 / 0.12), transparent 55%), radial-gradient(ellipse at 75% 70%, rgb(14 165 233 / 0.1), transparent 50%), rgb(5 6 12 / 0.6)",
           }}
         >
-          <svg className="absolute inset-0" width={MAP_W} height={MAP_H}>
+          <svg className="absolute inset-0" width={g.w} height={g.h}>
             {/* territory */}
             {g.systems.filter((x) => sysState(state, x.id).owned).map((x) => (
               <circle key={`t${x.id}`} cx={x.x} cy={x.y} r={78} fill={CIV} fillOpacity={0.06} />
@@ -102,6 +170,8 @@ export function StarMap({ at, state, st, onScan, onColonize, onBuild }: {
             const known = ss.scanned || ss.owned;
             const t = SYS_TYPES[x.type];
             const size = known ? 14 + x.slots * 3 : 10;
+            const anomaly = known && x.anomaly && !ss.resolved;
+            const wonder = ss.buildings?.some((b) => b && BUILDINGS[b].wonder);
             return (
               <button
                 key={x.id}
@@ -113,7 +183,7 @@ export function StarMap({ at, state, st, onScan, onColonize, onBuild }: {
                 <span
                   className={cn(
                     "block rounded-full border-2 transition-transform group-hover:scale-110",
-                    selected === x.id && "ring-2 ring-white ring-offset-2 ring-offset-transparent",
+                    sel === x.id && "ring-2 ring-white ring-offset-2 ring-offset-transparent",
                   )}
                   style={{
                     width: size,
@@ -121,9 +191,12 @@ export function StarMap({ at, state, st, onScan, onColonize, onBuild }: {
                     background: known ? t.color : "transparent",
                     borderColor: ss.owned ? CIV : known ? "transparent" : "var(--muted-foreground)",
                     borderStyle: known ? "solid" : "dashed",
-                    boxShadow: known ? `0 0 14px -2px ${t.color}` : undefined,
+                    boxShadow: wonder
+                      ? `0 0 0 4px rgb(255 255 255 / 0.15), 0 0 24px 2px ${t.color}`
+                      : known ? `0 0 14px -2px ${t.color}` : undefined,
                   }}
                 />
+                {anomaly && <CircleAlert className="absolute -top-2.5 -right-3 size-3.5 text-amber-300" />}
                 <span
                   className={cn(
                     "pointer-events-none absolute top-full mt-1 text-[10px] whitespace-nowrap",
@@ -138,13 +211,16 @@ export function StarMap({ at, state, st, onScan, onColonize, onBuild }: {
         </div>
 
         {/* selected system */}
-        <div className="w-[300px] shrink-0 space-y-3" data-no-pan>
+        <div className="thin-scroll shrink-0 overflow-y-auto pr-1" style={{ width: SIDE_W, maxHeight: g.h }} data-no-pan data-scroll>
           <SystemDetail
+            key={sel}
             state={state}
-            id={selected}
+            id={sel}
             onScan={onScan}
             onColonize={onColonize}
             onBuild={onBuild}
+            onDemolish={onDemolish}
+            onStudy={onStudy}
           />
         </div>
       </CardContent>
@@ -152,12 +228,14 @@ export function StarMap({ at, state, st, onScan, onColonize, onBuild }: {
   );
 }
 
-function SystemDetail({ state, id, onScan, onColonize, onBuild }: {
+function SystemDetail({ state, id, onScan, onColonize, onBuild, onDemolish, onStudy }: {
   state: GameState;
   id: number;
   onScan: (id: number) => void;
   onColonize: (id: number) => void;
   onBuild: (sys: number, slot: number, id: BuildingId) => void;
+  onDemolish: (sys: number, slot: number) => void;
+  onStudy: (sys: number, option: 0 | 1) => void;
 }) {
   const [picking, setPicking] = useState<number | null>(null);
   const x = galaxy(state).systems[id];
@@ -170,27 +248,71 @@ function SystemDetail({ state, id, onScan, onColonize, onBuild }: {
     return (
       <div className="space-y-2">
         <h3 className="font-medium">Unknown system</h3>
-        <p className="text-sm text-muted-foreground">One jump from your territory. Scan to reveal it.</p>
+        <p className="text-sm text-muted-foreground">One jump from your territory.</p>
         <Button className="w-full" disabled={!canScan(state, id)} onClick={() => onScan(id)}>
-          <Radar /> Scan · {fmt(scanCost(state))} data
+          <Radar /> Scan · {fmt(scanCost(state))} science
         </Button>
       </div>
     );
   }
 
   const slots = slotCount(state, id);
+  const picked = picking !== null ? ss.buildings?.[picking] : null;
+  const options = BUILDING_IDS.filter((b) => buildable(state, id, b));
+  const anomaly = x.anomaly && !ss.resolved ? ANOMALIES[x.anomaly] : null;
   return (
     <div className="space-y-3">
       <div className="flex items-center gap-2">
         <span className="size-3 rounded-full" style={{ background: t.color }} />
         <h3 className="font-medium">{x.name}</h3>
-        <Badge variant="secondary" className="ml-auto">{ss.owned ? (id === galaxy(state).home ? "Home" : "Colony") : t.name}</Badge>
+        <Badge variant="secondary" className="ml-auto">
+          {ss.owned ? (id === galaxy(state).home ? "Home" : "Colony") : t.name}
+        </Badge>
       </div>
       <div className="grid grid-cols-3 gap-2 font-mono text-xs text-muted-foreground">
         <span>alloys ×{t.alloy}</span>
-        <span>data ×{t.data}</span>
+        <span>science ×{t.science}</span>
         <span>{slots} slots</span>
       </div>
+      {x.traits.length > 0 && (
+        <div className="space-y-1">
+          {x.traits.map((tr) => (
+            <p key={tr} className="text-xs">
+              <span className={TRAITS[tr].good ? "text-emerald-300" : "text-rose-300"}>{TRAITS[tr].name}</span>
+              <span className="text-muted-foreground"> · {TRAITS[tr].desc}</span>
+            </p>
+          ))}
+        </div>
+      )}
+
+      {anomaly && (
+        <div className="space-y-2 rounded-lg border border-amber-300/30 bg-amber-300/5 p-3">
+          <p className="flex items-center gap-1.5 text-sm font-medium text-amber-200">
+            <CircleAlert className="size-4" /> {anomaly.name}
+          </p>
+          <p className="text-xs text-muted-foreground">{anomaly.text}</p>
+          {hasTech(state, "xenology") ? (
+            <div className="grid grid-cols-2 gap-2">
+              {anomaly.options.map((o, i) => (
+                <Button
+                  key={o.label}
+                  variant="outline"
+                  className="h-auto flex-col items-start gap-0.5 py-1.5 text-left whitespace-normal"
+                  disabled={!canStudy(state, id)}
+                  onClick={() => onStudy(id, i as 0 | 1)}
+                >
+                  <span>{o.label}</span>
+                  <span className="text-[11px] font-normal text-muted-foreground">{o.desc}</span>
+                </Button>
+              ))}
+            </div>
+          ) : (
+            <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+              <Lock className="size-3" /> Research Xenology to study it.
+            </p>
+          )}
+        </div>
+      )}
 
       {!ss.owned ? (
         flight ? (
@@ -199,9 +321,16 @@ function SystemDetail({ state, id, onScan, onColonize, onBuild }: {
             <Progress value={flight.progress * 100} />
           </div>
         ) : (
-          <Button className="w-full" disabled={!canColonize(state, id)} onClick={() => onColonize(id)}>
-            <Rocket /> Colonize · {fmt(colonyCost(state))} alloys
-          </Button>
+          <>
+            <Button className="w-full" disabled={!canColonize(state, id)} onClick={() => onColonize(id)}>
+              <Rocket /> Colonize · {fmt(colonyCost(state))} alloys
+            </Button>
+            {!isFrontier(state, id) && !inFlight(state, id) && (
+              <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                <Lock className="size-3" /> Colonize a neighbouring system first.
+              </p>
+            )}
+          </>
         )
       ) : (
         <>
@@ -210,16 +339,18 @@ function SystemDetail({ state, id, onScan, onColonize, onBuild }: {
               const b = ss.buildings?.[i];
               const building = ss.build?.slot === i ? ss.build : null;
               const Icon = b ? BUILDING_ICON[b] : building ? BUILDING_ICON[building.id] : Plus;
+              const wonder = b && BUILDINGS[b].wonder;
               return (
                 <button
                   key={i}
                   type="button"
                   title={b ? `${BUILDINGS[b].name}: ${BUILDINGS[b].desc}` : building ? `Building ${BUILDINGS[building.id].name}` : "Empty slot"}
-                  disabled={!!b || !!building || !!ss.build}
+                  disabled={!!building || (!b && !!ss.build)}
                   onClick={() => setPicking(picking === i ? null : i)}
                   className={cn(
                     "relative flex size-11 items-center justify-center overflow-hidden rounded-md border-2",
                     b ? "border-emerald-400 bg-card text-emerald-300" : "border-dashed border-muted-foreground/40 text-muted-foreground",
+                    wonder && "border-amber-200 text-amber-100 shadow-[0_0_16px_-4px] shadow-amber-200",
                     picking === i && "border-ring text-foreground",
                     building && "border-solid border-amber-300/60 text-amber-200",
                   )}
@@ -234,31 +365,53 @@ function SystemDetail({ state, id, onScan, onColonize, onBuild }: {
           </div>
           {ss.build && (
             <p className="text-xs text-muted-foreground">
-              Building {BUILDINGS[ss.build.id].name} · {Math.ceil((1 - ss.build.progress) * buildTime(state, ss.build.id))}s
+              Building {BUILDINGS[ss.build.id].name} · {fmtTime((1 - ss.build.progress) * buildTime(state, id, ss.build.id))}
             </p>
           )}
-          {picking !== null && !ss.build && !ss.buildings?.[picking] && (
+
+          {picking !== null && picked && (
+            <div className="space-y-2 rounded-lg border p-3">
+              <p className="text-sm font-medium">{BUILDINGS[picked].name}</p>
+              <p className="text-xs text-muted-foreground">{BUILDINGS[picked].desc}</p>
+              {!BUILDINGS[picked].wonder && (
+                <Button
+                  size="sm"
+                  variant="destructive"
+                  onClick={() => {
+                    onDemolish(id, picking);
+                    setPicking(null);
+                  }}
+                >
+                  <Trash2 /> Demolish
+                </Button>
+              )}
+            </div>
+          )}
+
+          {picking !== null && !picked && !ss.build && (
             <div className="space-y-1.5">
-              {BUILDING_IDS.map((bid) => {
+              {options.map((bid) => {
                 const Icon = BUILDING_ICON[bid];
+                const def = BUILDINGS[bid];
                 return (
                   <Button
                     key={bid}
                     variant="outline"
-                    className="h-auto w-full justify-start py-1.5"
+                    className={cn("h-auto w-full items-start justify-start gap-2.5 py-1.5", def.wonder && "border-amber-200/40")}
                     disabled={!canBuild(state, id, picking, bid)}
                     onClick={() => {
                       onBuild(id, picking, bid);
                       setPicking(null);
                     }}
                   >
-                    <Icon />
-                    <span className="flex flex-col items-start text-left">
-                      <span>{BUILDINGS[bid].name}</span>
-                      <span className="text-xs font-normal text-muted-foreground">{BUILDINGS[bid].desc}</span>
-                    </span>
-                    <span className="ml-auto font-mono text-xs">
-                      {fmt(buildCost(state, bid))} · {Math.round(buildTime(state, bid))}s
+                    <Icon className={cn("mt-0.5", def.wonder && "text-amber-200")} />
+                    <span className="flex min-w-0 flex-1 flex-col items-start gap-0.5 text-left whitespace-normal">
+                      <span>{def.name}</span>
+                      <span className="text-xs font-normal text-muted-foreground">{def.desc}</span>
+                      <span className="flex w-full items-center gap-2 font-normal">
+                        <CostLine cost={buildCost(state, bid)} state={state} />
+                        <span className="ml-auto font-mono text-xs text-muted-foreground">{fmtTime(buildTime(state, id, bid))}</span>
+                      </span>
                     </span>
                   </Button>
                 );
@@ -266,15 +419,181 @@ function SystemDetail({ state, id, onScan, onColonize, onBuild }: {
             </div>
           )}
           {picking === null && !ss.build && (
-            <p className="text-xs text-muted-foreground">Click an empty slot to build. One construction at a time per colony.</p>
+            <p className="text-xs text-muted-foreground">Click an empty slot to build, or a building to demolish it.</p>
           )}
         </>
       )}
-      {!ss.owned && !isFrontier(state, id) && !inFlight(state, id) && (
-        <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
-          <Lock className="size-3" /> Colonize a neighbouring system first.
-        </p>
-      )}
     </div>
+  );
+}
+
+// ---------- tech tree ----------
+
+const TECH_W = 172;
+const TECH_H = 66;
+const COL_W = 208;
+const ROW_H = 78;
+const COLS = Math.max(...TECHS.map((t) => t.col)) + 1;
+const ROWS = Math.max(...TECHS.map((t) => t.row)) + 1;
+const TREE_W = (COLS - 1) * COL_W + TECH_W;
+const TREE_H = (ROWS - 1) * ROW_H + TECH_H;
+const QUEUE_W = 260;
+export const TECH_PANEL_W = TREE_W + QUEUE_W + 24 + 32;
+
+/** sits above `at`: its bottom edge is at at.top */
+export function TechPanel({ at, state, onQueue, onUnqueue }: {
+  at: At;
+  state: GameState;
+  onQueue: (id: string) => void;
+  onUnqueue: (id: string) => void;
+}) {
+  const q = state.civ.queue;
+  return (
+    <Card size="sm" className="absolute -translate-y-full shadow-lg" style={{ left: at.left, top: at.top, width: TECH_PANEL_W }}>
+      <CardHeader>
+        <CardTitle>Technology</CardTitle>
+        <CardDescription className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <span>Click to queue. Each tech is paid for when it starts.</span>
+          {(["science", ...RARES] as Res[]).map((r) => (
+            <span key={r} className="inline-flex items-center gap-1 text-xs">
+              <ResIcon r={r} /> {r}
+            </span>
+          ))}
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="flex gap-6" data-no-pan>
+        <div className="relative shrink-0" style={{ width: TREE_W, height: TREE_H }}>
+          <svg className="absolute inset-0 overflow-visible" width={TREE_W} height={TREE_H}>
+            {TECHS.flatMap((t) =>
+              t.requires.map((r) => {
+                const a = TECH_MAP[r];
+                const x1 = a.col * COL_W + TECH_W, y1 = a.row * ROW_H + TECH_H / 2;
+                const x2 = t.col * COL_W, y2 = t.row * ROW_H + TECH_H / 2;
+                const mx = x2 - (COL_W - TECH_W) / 2;
+                const lit = hasTech(state, r);
+                return (
+                  <path
+                    key={`${r}-${t.id}`}
+                    d={`M${x1},${y1} H${mx} V${y2} H${x2}`}
+                    fill="none"
+                    stroke={lit ? "#5eead4" : "var(--border)"}
+                    strokeOpacity={lit ? 0.5 : 1}
+                    strokeWidth={1.5}
+                    strokeDasharray={lit ? undefined : "4 5"}
+                  />
+                );
+              }),
+            )}
+          </svg>
+          {TECHS.map((t) => {
+            const done = hasTech(state, t.id);
+            const qi = q.indexOf(t.id);
+            const can = canQueue(state, t.id);
+            return (
+              <button
+                key={t.id}
+                type="button"
+                title={t.desc}
+                disabled={done || (qi < 0 && !can)}
+                onClick={() => (qi >= 0 ? onUnqueue(t.id) : onQueue(t.id))}
+                className={cn(
+                  "absolute flex flex-col items-start gap-0.5 overflow-hidden rounded-lg border bg-card px-2.5 py-1.5 text-left transition-colors enabled:hover:bg-muted",
+                  done && "border-teal-300/50 bg-teal-950/40",
+                  qi === 0 && "border-amber-300/70",
+                  qi > 0 && "border-foreground/40",
+                  !done && qi < 0 && !can && "border-dashed text-muted-foreground",
+                )}
+                style={{ left: t.col * COL_W, top: t.row * ROW_H, width: TECH_W, height: TECH_H }}
+              >
+                <span className="flex w-full items-center gap-1 text-xs font-medium">
+                  {t.hull && <Ship className="size-3 shrink-0 text-muted-foreground" />}
+                  <span className="truncate">{t.name}</span>
+                  {done && <Check className="ml-auto size-3.5 shrink-0 text-teal-300" />}
+                  {qi >= 0 && <span className="ml-auto font-mono text-[10px] text-muted-foreground">#{qi + 1}</span>}
+                </span>
+                <span className="line-clamp-1 text-[10px] text-muted-foreground">{t.desc}</span>
+                {!done && (
+                  <span className="flex w-full items-center gap-2">
+                    <CostLine cost={techCost(t.id)} state={state} />
+                    <span className="ml-auto font-mono text-[10px] text-muted-foreground">{fmtTime(techTime(state, t.id))}</span>
+                  </span>
+                )}
+                {qi === 0 && state.civ.paid && (
+                  <span className="absolute bottom-0 left-0 h-0.5 bg-amber-300" style={{ width: `${state.civ.progress * 100}%` }} />
+                )}
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="shrink-0 space-y-2" style={{ width: QUEUE_W }}>
+          <p className="text-xs font-medium text-muted-foreground">Queue</p>
+          {!q.length && <p className="text-xs text-muted-foreground">Nothing queued.</p>}
+          {q.map((id, i) => {
+            const blocked = i === 0 ? techBlocked(state, id) : null;
+            return (
+              <div key={id} className="space-y-1 rounded-md border px-2.5 py-1.5">
+                <div className="flex items-center gap-2 text-xs">
+                  <span className="font-mono text-muted-foreground">{i + 1}</span>
+                  <span className="truncate font-medium">{TECH_MAP[id].name}</span>
+                  <Button size="icon-xs" variant="ghost" className="ml-auto" aria-label="Remove" onClick={() => onUnqueue(id)}>
+                    <X />
+                  </Button>
+                </div>
+                {i === 0 && (
+                  <>
+                    <Progress value={state.civ.progress * 100} />
+                    <p className="text-[11px] text-muted-foreground">
+                      {blocked ?? `${fmtTime((1 - state.civ.progress) * techTime(state, id))} left`}
+                    </p>
+                  </>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
+
+// ---------- policies ----------
+
+export const POLICY_PANEL_W = 300;
+
+export function PolicyPanel({ at, state, onToggle }: { at: At; state: GameState; onToggle: (id: PolicyId) => void }) {
+  const slots = policySlots(state);
+  const active = state.civ.policies;
+  const cd = state.civ.policyCd;
+  return (
+    <Card size="sm" className="absolute shadow-lg" style={{ left: at.left, top: at.top, width: POLICY_PANEL_W }}>
+      <CardHeader>
+        <CardTitle>Policies</CardTitle>
+        <CardDescription>
+          {slots ? `${active.length}/${slots} adopted` : "Research Civics to adopt policies."}
+          {cd > 0 && ` · next in ${fmtTime(cd)}`}
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-1.5" data-no-pan>
+        {POLICY_IDS.map((id) => {
+          const on = active.includes(id);
+          return (
+            <Button
+              key={id}
+              variant={on ? "secondary" : "outline"}
+              className={cn("h-auto w-full flex-col items-start gap-0.5 py-1.5 text-left whitespace-normal", on && "border border-emerald-400/50")}
+              disabled={!on && (active.length >= slots || cd > 0)}
+              onClick={() => onToggle(id)}
+            >
+              <span className="flex w-full items-center gap-1.5">
+                {POLICIES[id].name}
+                {on && <Check className="ml-auto size-3.5 text-emerald-300" />}
+              </span>
+              <span className="text-xs font-normal text-muted-foreground">{POLICIES[id].desc}</span>
+            </Button>
+          );
+        })}
+      </CardContent>
+    </Card>
   );
 }
