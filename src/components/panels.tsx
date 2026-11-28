@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import { cn } from "@/lib/utils";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import {
   ITEM_MAP, KILLS_TO_ADVANCE, LABS, SHIPS, SHIP_H, SHIP_MAP, SHIP_W, ZONES, itemKey, itemValue, parseKey,
   type ItemDef, type Slot,
@@ -230,63 +231,85 @@ const STAT_BADGE: Record<ItemDef["stat"], { corner: string; opposite: string; co
 const SQ = 44;
 const DRAG_TYPE = "application/x-starward-item";
 
-function ItemSquare({ itemKey: key, count, onClick, draggable = true, ghost }: {
+function ItemSquare({ itemKey: key, count, onClick, draggable = true, ghost, hint }: {
   itemKey: string;
   count?: number;
   onClick?: () => void;
   draggable?: boolean;
   ghost?: boolean;
+  /** what clicking does, shown in the tooltip */
+  hint?: string;
 }) {
   const { def, level } = parseKey(key);
   const Icon = SLOT_ICON[def.slot];
   const badge = STAT_BADGE[def.stat];
   return (
-    <button
-      type="button"
-      title={`${def.name} · Lv ${level} · ${statText(def, level)}${count && count > 1 ? ` · ×${count}` : ""}`}
-      onClick={onClick}
-      draggable={draggable}
-      onDragStart={(e) => {
-        e.dataTransfer.setData(DRAG_TYPE, key);
-        e.dataTransfer.setData(`${DRAG_TYPE}-${def.slot}`, "");
-      }}
-      className={cn(
-        "relative flex shrink-0 items-center justify-center rounded-md border-2 bg-card transition-colors hover:bg-muted",
-        borderFor(level),
-        ghost && "opacity-50",
-      )}
-      style={{ width: SQ, height: SQ }}
-    >
-      <Icon className="size-6" strokeWidth={1.75} />
-      {count !== undefined && count > 1 && (
-        <span className={cn("absolute font-mono text-[9px] leading-none text-muted-foreground", badge.opposite)}>×{count}</span>
-      )}
-      <span
+    <Tooltip>
+      <TooltipTrigger
+        render={<ItemButton />}
+        delay={80}
+        closeDelay={0}
+        onClick={onClick}
+        draggable={draggable}
+        onDragStart={(e) => {
+          e.dataTransfer.setData(DRAG_TYPE, key);
+          e.dataTransfer.setData(`${DRAG_TYPE}-${def.slot}`, "");
+        }}
         className={cn(
-          "absolute z-10 flex h-4 min-w-4 items-center justify-center rounded-full px-1 font-mono text-[8px] leading-none font-semibold shadow-sm",
-          badge.corner,
-          badge.color,
+          "relative flex shrink-0 items-center justify-center rounded-md border-2 bg-card transition-colors hover:bg-muted",
+          borderFor(level),
+          ghost && "opacity-50",
         )}
+        style={{ width: SQ, height: SQ }}
       >
-        {fmt(itemValue(def, level))}
-        {def.stat === "energy" || def.stat === "matter" ? "%" : ""}
-      </span>
-    </button>
+        <Icon className="size-6" strokeWidth={1.75} />
+        {count !== undefined && count > 1 && (
+          <span className={cn("absolute font-mono text-[9px] leading-none text-muted-foreground", badge.opposite)}>×{count}</span>
+        )}
+        <span
+          className={cn(
+            "absolute z-10 flex h-4 min-w-4 items-center justify-center rounded-full px-1 font-mono text-[8px] leading-none font-semibold shadow-sm",
+            badge.corner,
+            badge.color,
+          )}
+        >
+          {fmt(itemValue(def, level))}
+          {def.stat === "energy" || def.stat === "matter" ? "%" : ""}
+        </span>
+      </TooltipTrigger>
+      <TooltipContent className="flex-col items-start gap-1">
+        <span className={cn("text-sm font-medium", borderFor(level))}>{def.name}</span>
+        <span className="text-muted-foreground capitalize">
+          Level {level} {def.slot}
+          {count !== undefined && count > 1 && ` · ×${count} stored`}
+        </span>
+        <span className="font-mono">{statText(def, level)}</span>
+        {hint && <span className="text-muted-foreground">{hint}</span>}
+      </TooltipContent>
+    </Tooltip>
   );
 }
 
+/** plain button the tooltip trigger renders into */
+const ItemButton = (props: React.ComponentProps<"button">) => <button type="button" {...props} />;
+
 function EmptySquare({ icon: Icon, label, highlight }: { icon: typeof Crosshair; label: string; highlight?: boolean }) {
   return (
-    <div
-      title={label}
-      className={cn(
-        "flex items-center justify-center rounded-md border-2 border-dashed border-muted-foreground/40 bg-background/70 text-muted-foreground/60",
-        highlight && "border-ring text-foreground",
-      )}
-      style={{ width: SQ, height: SQ }}
-    >
-      <Icon className="size-6" strokeWidth={1.75} />
-    </div>
+    <Tooltip>
+      <TooltipTrigger
+        delay={80}
+        closeDelay={0}
+        render={<div />}
+        className={cn(
+          "flex items-center justify-center rounded-md border-2 border-dashed border-muted-foreground/40 bg-background/70 text-muted-foreground/60",
+          highlight && "border-ring text-foreground",
+        )}
+        style={{ width: SQ, height: SQ }}
+      >
+        <Icon className="size-6" strokeWidth={1.75} />
+      </TooltipTrigger>
+      <TooltipContent>{label}</TooltipContent>
+    </Tooltip>
   );
 }
 
@@ -376,7 +399,7 @@ export function GearPanel({ at, state, onEquip, onUnequip, onShip, onAuto }: {
                 }}
               >
                 {key ? (
-                  <ItemSquare itemKey={key} onClick={() => onUnequip(i)} draggable={false} />
+                  <ItemSquare itemKey={key} onClick={() => onUnequip(i)} draggable={false} hint="Click to unequip" />
                 ) : (
                   <EmptySquare icon={SLOT_ICON[slot.type]} label={`Empty ${slot.type} slot`} />
                 )}
@@ -393,7 +416,7 @@ export function GearPanel({ at, state, onEquip, onUnequip, onShip, onAuto }: {
           {stored.length ? (
             <div className="thin-scroll grid max-h-[172px] grid-cols-8 gap-x-2 gap-y-3 overflow-x-hidden overflow-y-auto p-2" data-scroll>
               {stored.map((key) => (
-                <ItemSquare key={key} itemKey={key} count={state.inv[key]} onClick={() => onEquip(key)} />
+                <ItemSquare key={key} itemKey={key} count={state.inv[key]} onClick={() => onEquip(key)} hint="Click to equip, or drag to the forge" />
               ))}
             </div>
           ) : (
