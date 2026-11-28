@@ -325,13 +325,19 @@ export function canStudy(s: GameState, id: number) {
   return !!st.scanned && !st.resolved && !!galaxy(s).systems[id].anomaly && hasTech(s, "xenology");
 }
 
+/** a one-time payout of some seconds of empire-wide income (with a floor), ×3 with Precursor Lore */
+export function payout(s: GameState, kind: "alloys" | "science", sec: number) {
+  const c = civStats(s);
+  const k = hasTech(s, "lore") ? 3 : 1;
+  return kind === "alloys" ? Math.max(100, sec * c.alloysPerSec) * k : Math.max(60, sec * c.sciencePerSec) * k;
+}
+
 export function studyAnomaly(s: GameState, id: number, option: 0 | 1): GameState {
   if (!canStudy(s, id)) return s;
   const a = galaxy(s).systems[id].anomaly!;
-  const c = civStats(s);
   const k = hasTech(s, "lore") ? 3 : 1;
-  const alloys = (sec: number) => ({ alloys: Math.max(100, sec * c.alloysPerSec) * k });
-  const science = (sec: number) => ({ science: Math.max(60, sec * c.sciencePerSec) * k });
+  const alloys = (sec: number) => ({ alloys: payout(s, "alloys", sec) });
+  const science = (sec: number) => ({ science: payout(s, "science", sec) });
   let next = setSys(s, id, { resolved: true });
   switch (`${a}:${option}`) {
     case "derelict:0": next = add(next, alloys(300)); break;

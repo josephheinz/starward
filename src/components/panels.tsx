@@ -24,7 +24,7 @@ export const PANEL_W = 300;
 export const GEAR_W = SHIP_W + 34;
 
 /** a card on the canvas: absolutely placed when `at` is given, otherwise it flows in its container */
-function Panel({ at, className, width = PANEL_W, children }: { at?: At; className?: string; width?: number; children: React.ReactNode }) {
+export function Panel({ at, className, width = PANEL_W, children }: { at?: At; className?: string; width?: number; children: React.ReactNode }) {
   return (
     <Card
       size="sm"
@@ -36,7 +36,7 @@ function Panel({ at, className, width = PANEL_W, children }: { at?: At; classNam
   );
 }
 
-function Bar({ value, className }: { value: number; className: string }) {
+export function Bar({ value, className }: { value: number; className: string }) {
   return (
     <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
       <div className={cn("h-full transition-[width] duration-100", className)} style={{ width: `${Math.max(0, Math.min(1, value)) * 100}%` }} />
@@ -205,7 +205,7 @@ const statText = (def: ItemDef, level: number) => {
 };
 
 const SLOT_ICON: Record<Slot, typeof Crosshair> = { weapon: Crosshair, hull: Shield, engine: Flame, scanner: Radar };
-/** border color by item level: one per level to 5, then one per Stellar Forge step (2 levels); top tiers glow */
+/** border color by item level: one per level to 5, then one per Stellar Forge step (2 levels); top tiers get a second border */
 const LEVEL_BORDER = [
   "border-zinc-500 text-zinc-300", // 1
   "border-emerald-400 text-emerald-300", // 2
@@ -215,8 +215,8 @@ const LEVEL_BORDER = [
   "border-orange-500 text-orange-300", // 6-7
   "border-rose-500 text-rose-300", // 8-9
   "border-fuchsia-400 text-fuchsia-300", // 10-11
-  "border-cyan-300 text-cyan-200 shadow-[0_0_10px_-1px] shadow-cyan-300/70", // 12-13
-  "border-white text-white shadow-[0_0_12px_0px] shadow-white/70", // 14-15
+  "border-cyan-300 text-cyan-200 outline-solid outline-4 outline-offset-0 outline-cyan-300/30", // 12-13
+  "border-white text-white outline-solid outline-4 outline-offset-0 outline-white/30", // 14-15
 ];
 const borderFor = (level: number) => LEVEL_BORDER[level <= 5 ? level - 1 : Math.min(9, 5 + Math.floor((level - 6) / 2))];
 

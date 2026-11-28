@@ -17,7 +17,7 @@ import {
 import { POLICIES, POLICY_IDS, TECHS, TECH_MAP, type PolicyId } from "@/game/tech";
 import {
   buildCost, buildTime, buildable, canBuild, canColonize, canQueue, canScan, canStudy, colonyCost, fmt, galaxy, hasTech, have,
-  inFlight, isFrontier, legacyGain, policySlots, scanCost, slotCount, sysState, techBlocked, techCost, techTime,
+  inFlight, isFrontier, legacyGain, payout, policySlots, scanCost, slotCount, sysState, techBlocked, techCost, techTime,
   type Cost, type GameState, type stats,
 } from "@/game/engine";
 
@@ -308,7 +308,10 @@ function SystemDetail({ state, id, onScan, onColonize, onBuild, onDemolish, onSt
                   onClick={() => onStudy(id, i as 0 | 1)}
                 >
                   <span>{o.label}</span>
-                  <span className="text-[11px] font-normal text-muted-foreground">{o.desc}</span>
+                  <span className="text-[11px] font-normal text-muted-foreground">
+                    {o.desc}
+                    {o.payout && ` (${fmt(payout(state, o.payout[0], o.payout[1]))} now)`}
+                  </span>
                 </Button>
               ))}
             </div>
@@ -356,7 +359,7 @@ function SystemDetail({ state, id, onScan, onColonize, onBuild, onDemolish, onSt
                   className={cn(
                     "relative flex size-11 items-center justify-center overflow-hidden rounded-md border-2",
                     b ? "border-emerald-400 bg-card text-emerald-300" : "border-dashed border-muted-foreground/40 text-muted-foreground",
-                    wonder && "border-amber-200 text-amber-100 shadow-[0_0_16px_-4px] shadow-amber-200",
+                    wonder && "border-amber-200 text-amber-100 outline-solid outline-4 outline-offset-0 outline-amber-200/30",
                     picking === i && "border-ring text-foreground",
                     building && "border-solid border-amber-300/60 text-amber-200",
                   )}

@@ -1,4 +1,4 @@
-export type Currency = "energy" | "matter" | "dark" | "entropy" | "alloys" | "science" | "legacy" | "aether";
+export type Currency = "energy" | "matter" | "dark" | "entropy" | "alloys" | "science" | "legacy" | "aether" | "whispers";
 
 export const CURRENCY_NAME: Record<Currency, string> = {
   energy: "energy",
@@ -9,10 +9,11 @@ export const CURRENCY_NAME: Record<Currency, string> = {
   science: "science",
   legacy: "legacy",
   aether: "aether",
+  whispers: "whispers",
 };
 
 /** which reset clears a node: run on Supernova, dark on Black Hole, entropy (multi-level ones) on Big Bang, civ on Ascension; legacy and aether never */
-export type Layer = "run" | "dark" | "entropy" | "civ" | "legacy" | "aether";
+export type Layer = "run" | "dark" | "entropy" | "civ" | "legacy" | "aether" | "sleeper";
 
 export type NodeDef = {
   id: string;
@@ -25,6 +26,8 @@ export type NodeDef = {
   requires: string[];
   /** a choice: can't be owned together with this node */
   excludes?: string;
+  /** only after your first Supernova */
+  afterNova?: boolean;
   /** a challenge reward: unlocked by clearing this challenge */
   challenge?: string;
   /** grid cell: x = column (0 = center), y = row (0 = core); integers only */
@@ -56,16 +59,16 @@ const DEFS: Def[] = [
   { id: "magnetar", name: "Magnetar", desc: "Energy/s ×1.5", currency: "energy", baseCost: 5e4, growth: 8, max: 30, requires: ["fusion"], x: 0, y: 4 },
   { id: "pulsar", name: "Pulsar", desc: "+250 energy/s", currency: "energy", baseCost: 2e5, growth: 1.18, max: 200, requires: ["magnetar"], x: 0, y: 5 },
 
-  { id: "neutron", name: "Neutron Star", desc: "+5K energy/s", currency: "energy", baseCost: 1e7, growth: 1.2, max: 150, requires: ["magnetar"], x: 1, y: 5 },
+  { id: "neutron", name: "Neutron Star", desc: "+5K energy/s", currency: "energy", baseCost: 1e7, growth: 1.2, max: 150, requires: ["magnetar"], afterNova: true, x: 1, y: 5 },
 
   // matter
   { id: "accretion", name: "Accretion", desc: "Gather matter: +0.5/s", currency: "energy", baseCost: 250, growth: 1, max: 1, requires: ["ignition"], x: 2, y: 2 },
   { id: "miner", name: "Asteroid Miner", desc: "+1 matter/s", currency: "matter", baseCost: 10, growth: 1.17, max: 200, requires: ["accretion"], x: 2, y: 3 },
-  { id: "well", name: "Gravity Well", desc: "Energy/s ×(1 + 0.25·log₁₀ matter)", currency: "matter", baseCost: 100, growth: 4, max: 20, requires: ["miner"], x: 1, y: 4 },
+  { id: "well", name: "Gravity Well", desc: "Energy/s $\\times\\left(1 + 0.25 \\cdot \\text{level} \\cdot \\log_{10} \\text{matter}\\right)$", currency: "matter", baseCost: 100, growth: 4, max: 20, requires: ["miner"], x: 1, y: 4 },
   { id: "comet", name: "Comet Harvest", desc: "Matter/s ×1.6", currency: "matter", baseCost: 400, growth: 8, max: 25, requires: ["miner"], x: 2, y: 4 },
   { id: "exotic", name: "Exotic Matter", desc: "Energy/s ×1.6", currency: "matter", baseCost: 2e4, growth: 12, max: 25, requires: ["comet"], x: 2, y: 5 },
 
-  { id: "strange", name: "Strange Matter", desc: "Matter/s ×1.5", currency: "matter", baseCost: 1e5, growth: 12, max: 15, requires: ["exotic"], x: 3, y: 6 },
+  { id: "strange", name: "Strange Matter", desc: "Matter/s ×1.5", currency: "matter", baseCost: 1e5, growth: 12, max: 15, requires: ["exotic"], afterNova: true, x: 3, y: 6 },
 
   // fleet
   { id: "hangar", name: "Hangar", desc: "Unlocks your fleet and sectors", currency: "energy", baseCost: 1e4, growth: 1, max: 1, requires: ["miner"], x: 4, y: 4 },
@@ -75,8 +78,8 @@ const DEFS: Def[] = [
   { id: "nanobots", name: "Nanobots", desc: "Hull regen ×1.4", currency: "energy", baseCost: 1e8, growth: 20, max: 25, requires: ["plating"], x: 5, y: 6 },
 
   // choices: one or the other each run
-  { id: "overdrive", name: "Overdrive", desc: "Taps ×10, energy/s ×0.5", currency: "energy", baseCost: 2e5, growth: 1, max: 1, requires: ["burst"], excludes: "equilibrium", x: -2, y: 5 },
-  { id: "equilibrium", name: "Equilibrium", desc: "Energy/s ×3, taps ×0.2", currency: "energy", baseCost: 2e5, growth: 1, max: 1, requires: ["burst"], excludes: "overdrive", x: -1, y: 5 },
+  { id: "overdrive", name: "Overdrive", desc: "Taps ×10, energy/s ×0.5", currency: "energy", baseCost: 2e5, growth: 1, max: 1, requires: ["burst"], excludes: "equilibrium", afterNova: true, x: -2, y: 5 },
+  { id: "equilibrium", name: "Equilibrium", desc: "Energy/s ×3, taps ×0.2", currency: "energy", baseCost: 2e5, growth: 1, max: 1, requires: ["burst"], excludes: "overdrive", afterNova: true, x: -1, y: 5 },
   { id: "glass", name: "Glass Cannon", desc: "Fleet attack ×4, hull ×0.25", currency: "matter", baseCost: 1e6, growth: 1, max: 1, requires: ["targeting"], excludes: "ironclad", x: 4, y: 7 },
   { id: "ironclad", name: "Ironclad", desc: "Fleet hull ×4, attack ×0.5", currency: "matter", baseCost: 1e6, growth: 1, max: 1, requires: ["nanobots"], excludes: "glass", x: 5, y: 7 },
 
@@ -92,7 +95,7 @@ const DEFS: Def[] = [
   { id: "halo", name: "Dark Halo", desc: "All energy ×1.3", currency: "dark", baseCost: 8, growth: 6, max: 15, requires: ["autopilot"], x: 1, y: 9, layer: "dark" },
   { id: "voidengine", name: "Void Engine", desc: "Dark matter from Supernova ×1.15", currency: "dark", baseCost: 20, growth: 8, max: 10, requires: ["halo"], x: 1, y: 10, layer: "dark" },
   { id: "echo", name: "Echo", desc: "Dark matter from Supernova ×1.2", currency: "dark", baseCost: 5, growth: 6, max: 25, requires: ["darkenergy", "autopilot"], x: 0, y: 9, layer: "dark" },
-  { id: "afterglow", name: "Afterglow", desc: "Dark matter's energy bonus grows faster", currency: "dark", baseCost: 50, growth: 8, max: 5, requires: ["autopilot"], x: 2, y: 9, layer: "dark" },
+  { id: "afterglow", name: "Afterglow", desc: "Dark matter's bonus to all energy becomes $\\times(1 + \\text{total dark matter})^{\\,0.25 + 0.02 \\cdot \\text{level}}$", currency: "dark", baseCost: 50, growth: 8, max: 5, requires: ["autopilot"], x: 2, y: 9, layer: "dark" },
   { id: "armada", name: "Dark Armada", desc: "Fleet attack and hull ×1.4", currency: "dark", baseCost: 25, growth: 5, max: 30, requires: ["autopilot"], x: 3, y: 9, layer: "dark" },
 
   { id: "warpath", name: "Warpath", desc: "Fleet attack ×5, research ×0.5", currency: "dark", baseCost: 40, growth: 1, max: 1, requires: ["armada"], excludes: "scholar", x: 3, y: 10, layer: "dark" },
@@ -101,7 +104,7 @@ const DEFS: Def[] = [
   // automation
   { id: "autobuy", name: "Autobuyer", desc: "Buys normal upgrades for you (not choices)", currency: "dark", baseCost: 30, growth: 1, max: 1, requires: ["autopilot"], x: 4, y: 9, layer: "dark" },
   { id: "autonova", name: "Auto-Supernova", desc: "Goes Supernova at the threshold you set", currency: "dark", baseCost: 60, growth: 1, max: 1, requires: ["autobuy"], x: 4, y: 10, layer: "dark" },
-  { id: "seepage", name: "Dark Seepage", desc: "Each second, gain 0.2% of your pending Supernova dark matter without resetting", currency: "dark", baseCost: 50, growth: 4, max: 10, requires: ["autobuy"], x: 5, y: 10, layer: "dark" },
+  { id: "seepage", name: "Dark Seepage", desc: "Each second, gain 0.2% of your pending Supernova dark matter without resetting", currency: "entropy", baseCost: 5, growth: 4, max: 10, requires: ["primordial"], x: 4, y: 13, layer: "entropy" },
   { id: "autolab", name: "Auto-Research", desc: "Assigns free research power", currency: "dark", baseCost: 20, growth: 1, max: 1, requires: ["darkflow"], x: -3, y: 10, layer: "dark" },
 
   // black hole
@@ -115,9 +118,9 @@ const DEFS: Def[] = [
   { id: "spaghetti", name: "Tidal Forces", desc: "Fleet attack and hull ×1.5", currency: "entropy", baseCost: 2, growth: 3, max: 15, requires: ["secondlaw"], x: 1, y: 12, layer: "entropy" },
   { id: "primordial", name: "Primordial", desc: "Research levels survive Supernova", currency: "entropy", baseCost: 5, growth: 1, max: 1, requires: ["secondlaw"], x: 2, y: 12, layer: "entropy" },
   { id: "stellarforge", name: "Stellar Forge", desc: "Gear level cap +2", currency: "entropy", baseCost: 3, growth: 3, max: 5, requires: ["spaghetti"], x: 1, y: 13, layer: "entropy" },
-  { id: "evaporation", name: "Hawking Evaporation", desc: "Each second, gain 0.2% of your pending Black Hole entropy without resetting", currency: "entropy", baseCost: 10, growth: 4, max: 10, requires: ["wormhole"], x: 0, y: 14, layer: "entropy" },
+  { id: "evaporation", name: "Hawking Evaporation", desc: "Each second, gain 0.2% of your pending Black Hole entropy without resetting", currency: "aether", baseCost: 2, growth: 3, max: 10, requires: ["arrow"], x: 6, y: 19, layer: "aether" },
   { id: "bloom", name: "Hawking Bloom", desc: "Entropy from Black Hole ×1.2", currency: "entropy", baseCost: 5, growth: 5, max: 10, requires: ["hawking"], x: -1, y: 13, layer: "entropy" },
-  { id: "egg", name: "Cosmic Egg", desc: "Unlocks the Big Bang: start a new universe for aether", currency: "entropy", baseCost: 1e6, growth: 1, max: 1, requires: ["evaporation"], x: 0, y: 15, layer: "entropy" },
+  { id: "egg", name: "Cosmic Egg", desc: "Unlocks the Big Bang: start a new universe for aether", currency: "entropy", baseCost: 1e6, growth: 1, max: 1, requires: ["wormhole"], x: 0, y: 15, layer: "entropy" },
   { id: "starcharts", name: "Star Charts", desc: "Unlocks the star map: scan systems, found colonies, build a civilization", currency: "entropy", baseCost: 2, growth: 1, max: 1, requires: ["inflation"], x: -2, y: 13, layer: "entropy" },
 
   { id: "autohole", name: "Auto-Black Hole", desc: "Collapses into a Black Hole at the threshold you set", currency: "entropy", baseCost: 5, growth: 1, max: 1, requires: ["primordial"], x: 3, y: 13, layer: "entropy" },
@@ -137,7 +140,7 @@ const DEFS: Def[] = [
   { id: "survey", name: "Survey Drones", desc: "Scans cost ×0.7", currency: "science", baseCost: 100, growth: 3, max: 10, requires: ["prefab"], x: -3, y: 15, layer: "civ" },
   { id: "districts", name: "Districts", desc: "+1 building slot on every colony", currency: "alloys", baseCost: 2000, growth: 8, max: 3, requires: ["automation"], x: -2, y: 15, layer: "civ" },
   // cross-system
-  { id: "wareconomy", name: "War Economy", desc: "Each kill gives alloys", currency: "alloys", baseCost: 500, growth: 3, max: 10, requires: ["trade"], x: -1, y: 15, layer: "civ" },
+  { id: "wareconomy", name: "War Economy", desc: "Each kill gives 5 alloys per level, × the sector number", currency: "alloys", baseCost: 500, growth: 3, max: 10, requires: ["trade"], x: -1, y: 15, layer: "civ" },
   { id: "logistics", name: "Fleet Logistics", desc: "Fleet attack and hull +3% per colony", currency: "alloys", baseCost: 1000, growth: 3, max: 10, requires: ["survey"], x: -3, y: 16, layer: "civ" },
   { id: "fieldwork", name: "Field Research", desc: "+1 research power per sector reached", currency: "science", baseCost: 800, growth: 3, max: 10, requires: ["districts"], x: -2, y: 16, layer: "civ" },
   { id: "synergy", name: "Gear Synergy", desc: "Science +0.5% per equipped gear level", currency: "science", baseCost: 1500, growth: 3, max: 10, requires: ["wareconomy"], x: -1, y: 16, layer: "civ" },
@@ -160,8 +163,24 @@ const DEFS: Def[] = [
   { id: "masteryvoid", name: "Mastery: Void", desc: "Dark upgrade caps ×1.5", currency: "aether", baseCost: 4, growth: 4, max: 4, requires: ["dreaming"], x: 4, y: 19, layer: "aether" },
   { id: "masterychaos", name: "Mastery: Chaos", desc: "Entropy upgrade caps ×1.5", currency: "aether", baseCost: 5, growth: 4, max: 4, requires: ["manyworlds"], x: 5, y: 19, layer: "aether" },
   { id: "forgetting", name: "Sweet Forgetting", desc: "Supernova keeps 10% of normal upgrade levels", currency: "aether", baseCost: 4, growth: 3, max: 5, requires: ["mastery"], x: 3, y: 20, layer: "aether" },
-  { id: "tenth", name: "The Tenth Dimension", desc: "Energy/s ^1.02", currency: "aether", baseCost: 10, growth: 5, max: 5, requires: ["masteryvoid"], x: 4, y: 20, layer: "aether" },
+  { id: "tenth", name: "The Tenth Dimension", desc: "Energy/s becomes $(\\text{energy/s})^{\\,1 + 0.02 \\cdot \\text{level}}$", currency: "aether", baseCost: 10, growth: 5, max: 5, requires: ["masteryvoid"], x: 4, y: 20, layer: "aether" },
   { id: "simulation", name: "The Simulation Notices You", desc: "Everything +0.1% per upgrade level you own", currency: "aether", baseCost: 8, growth: 4, max: 5, requires: ["masterychaos"], x: 5, y: 20, layer: "aether" },
+
+  // the Sleeper (never resets): opened by the Forbidden Archaeology tech
+  { id: "stirs", name: "The Sleeper Stirs", desc: "Opens the Rite circle and the Dread meter. Whispers begin", currency: "aether", baseCost: 3, growth: 1, max: 1, requires: [], x: 9, y: 17, layer: "sleeper" },
+  { id: "socket", name: "Wider Circle", desc: "+1 socket in the Rite circle", currency: "whispers", baseCost: 300, growth: 8, max: 4, requires: ["stirs"], x: 8, y: 18, layer: "sleeper" },
+  { id: "door", name: "Open the Door", desc: "Opens the Descent: the Witness fights for gear and sigils", currency: "whispers", baseCost: 100, growth: 1, max: 1, requires: ["stirs"], x: 9, y: 18, layer: "sleeper" },
+  { id: "hymn", name: "Hymn of Static", desc: "Whispers ×1.5", currency: "whispers", baseCost: 200, growth: 4, max: 10, requires: ["stirs"], x: 10, y: 18, layer: "sleeper" },
+  { id: "faithful", name: "Gather the Faithful", desc: "Opens the Choir: acolytes from your colonies", currency: "whispers", baseCost: 2e4, growth: 1, max: 1, requires: ["socket"], x: 8, y: 19, layer: "sleeper" },
+  { id: "resolve", name: "Witness's Resolve", desc: "Witness Might and HP ×1.3", currency: "whispers", baseCost: 500, growth: 3, max: 20, requires: ["door"], x: 9, y: 19, layer: "sleeper" },
+  { id: "autonomy", name: "Autonomy", desc: "Rites cast themselves when ready", currency: "whispers", baseCost: 5e4, growth: 1, max: 1, requires: ["door"], x: 10, y: 19, layer: "sleeper" },
+  { id: "eyecounts", name: "The Eye That Counts", desc: "Dread's whispers bonus ×2", currency: "whispers", baseCost: 1e5, growth: 10, max: 3, requires: ["hymn"], x: 11, y: 19, layer: "sleeper" },
+  { id: "hymnals", name: "Hymnals", desc: "+2 acolytes, chanting ×2", currency: "whispers", baseCost: 5e4, growth: 5, max: 5, requires: ["faithful"], x: 8, y: 20, layer: "sleeper" },
+  { id: "longnight", name: "Long Night", desc: "Auto-attacks ×1.5", currency: "whispers", baseCost: 2000, growth: 4, max: 10, requires: ["resolve"], x: 9, y: 20, layer: "sleeper" },
+  { id: "ministry", name: "The Ministry", desc: "Opens the Ministry: rewrite sealed records", currency: "whispers", baseCost: 2e5, growth: 1, max: 1, requires: ["autonomy"], x: 10, y: 20, layer: "sleeper" },
+  { id: "oath", name: "Loyalty Oath", desc: "Choir loyalty +20", currency: "whispers", baseCost: 1e5, growth: 6, max: 3, requires: ["hymnals"], x: 8, y: 21, layer: "sleeper" },
+  { id: "martyrs", name: "Martyrs", desc: "Choir fighters ×2", currency: "whispers", baseCost: 2e5, growth: 6, max: 3, requires: ["longnight"], x: 9, y: 21, layer: "sleeper" },
+  { id: "doublethink", name: "Doublethink", desc: "Watchers fade ×2 faster", currency: "whispers", baseCost: 1e6, growth: 1, max: 1, requires: ["ministry"], x: 10, y: 21, layer: "sleeper" },
 
   { id: "wormhole", name: "Wormhole", desc: "Gear and sector progress survive Black Hole", currency: "entropy", baseCost: 10, growth: 1, max: 1, requires: ["dilation"], x: 0, y: 13, layer: "entropy" },
 ];

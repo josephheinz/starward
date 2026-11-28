@@ -42,13 +42,15 @@ const TRAIT_IDS = Object.keys(TRAITS) as TraitId[];
 
 export type AnomalyId = "derelict" | "geode" | "signal" | "cache" | "vault" | "rift" | "lost";
 
-export const ANOMALIES: Record<AnomalyId, { name: string; text: string; options: [{ label: string; desc: string }, { label: string; desc: string }] }> = {
+/** payout: [what, seconds of your empire's current income] */
+export type AnomalyOption = { label: string; desc: string; payout?: ["alloys" | "science", number] };
+export const ANOMALIES: Record<AnomalyId, { name: string; text: string; options: [AnomalyOption, AnomalyOption] }> = {
   derelict: {
     name: "Derelict Hulk",
     text: "A dead warship drifts in a slow orbit.",
     options: [
-      { label: "Salvage", desc: "5 min of alloy output" },
-      { label: "Study", desc: "5 min of science output" },
+      { label: "Salvage", desc: "Alloys: 5 min of your income", payout: ["alloys", 300] },
+      { label: "Study", desc: "Science: 5 min of your income", payout: ["science", 300] },
     ],
   },
   geode: {
@@ -72,7 +74,7 @@ export const ANOMALIES: Record<AnomalyId, { name: string; text: string; options:
     text: "Someone stashed weapons here and never came back.",
     options: [
       { label: "Plunder", desc: "3 random level 3 items" },
-      { label: "Melt down", desc: "8 min of alloy output" },
+      { label: "Melt down", desc: "Alloys: 8 min of your income", payout: ["alloys", 480] },
     ],
   },
   vault: {
@@ -88,7 +90,7 @@ export const ANOMALIES: Record<AnomalyId, { name: string; text: string; options:
     text: "Space folds over itself, leaking hot plasma.",
     options: [
       { label: "Probe", desc: "+60 plasma" },
-      { label: "Map", desc: "10 min of science output" },
+      { label: "Map", desc: "Science: 10 min of your income", payout: ["science", 600] },
     ],
   },
   lost: {

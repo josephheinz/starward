@@ -64,15 +64,7 @@
 }
 
 .space-bg {
-  background-color: oklch(0.12 0.015 270);
-  background-image:
-    radial-gradient(1px 1px at 13px 27px, rgb(255 255 255 / 0.7), transparent 70%),
-    radial-gradient(1px 1px at 93px 141px, rgb(255 255 255 / 0.5), transparent 70%),
-    radial-gradient(1.5px 1.5px at 57px 83px, rgb(200 210 255 / 0.9), transparent 70%),
-    radial-gradient(1px 1px at 170px 60px, rgb(255 255 255 / 0.6), transparent 70%),
-    radial-gradient(ellipse at 25% 20%, rgb(99 102 241 / 0.1), transparent 50%),
-    radial-gradient(ellipse at 80% 85%, rgb(56 189 248 / 0.07), transparent 50%);
-  background-size: 200px 200px, 230px 230px, 310px 310px, 270px 270px, 100% 100%, 100% 100%;
+  background-color: oklch(0.13 0.008 265);
 }
 
 .pop {
@@ -166,4 +158,43 @@
   html {
     @apply font-sans;
   }
+}
+/* the Sleeper's dread: veil, flicker, an eye in the core */
+.dread-veil {
+  background: radial-gradient(ellipse at center, transparent 55%, rgb(190 242 100 / 0.06) 80%, rgb(0 0 0 / 0.55));
+}
+.dread-veil-2 {
+  background: radial-gradient(ellipse at center, transparent 45%, rgb(190 242 100 / 0.08) 75%, rgb(20 0 0 / 0.7));
+}
+.dread-veil-3 {
+  background: radial-gradient(ellipse at center, transparent 35%, rgb(244 63 94 / 0.1) 65%, rgb(10 0 0 / 0.85));
+  animation: dread-breathe 6s ease-in-out infinite;
+}
+.dread-1 .dread-card,
+.dread-2 .dread-card,
+.dread-3 .dread-card {
+  animation: dread-flicker 7s steps(1) infinite;
+}
+.dread-3 .dread-card {
+  animation-duration: 3s;
+}
+.dread-eye {
+  animation: dread-blink 5s ease-in-out infinite;
+}
+@keyframes dread-flicker {
+  0%, 92%, 96%, 100% { opacity: 1; }
+  94% { opacity: 0.82; }
+  98% { opacity: 0.9; transform: translateX(1px); }
+}
+@keyframes dread-breathe {
+  50% { opacity: 0.75; }
+}
+@keyframes dread-blink {
+  0%, 90%, 100% { transform: scaleY(1); }
+  95% { transform: scaleY(0.1); }
+}
+
+/* inline math sits with the surrounding text */
+.katex {
+  font-size: 1.05em;
 }

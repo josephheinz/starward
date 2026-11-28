@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import { cn } from "@/lib/utils";
+import { Rich } from "./rich";
 import { NODE_MAP } from "@/game/nodes";
 import type { ChallengeId } from "@/game/challenges";
 import { CHALLENGES, CHALLENGE_GOAL, challengeProgress, fmt, lv, type GameState } from "@/game/engine";
@@ -107,7 +108,7 @@ export function ChallengePanel({ state, onStart, onAbandon }: {
                 </span>
               </div>
               <p className="text-xs text-rose-300">− {c.desc}</p>
-              <p className="text-xs text-emerald-300">+ Unlocks {NODE_MAP[c.reward].name}: {NODE_MAP[c.reward].desc}</p>
+              <p className="text-xs text-emerald-300">+ Unlocks {NODE_MAP[c.reward].name}: <Rich>{NODE_MAP[c.reward].desc}</Rich></p>
               {on && (
                 <div className="space-y-1 pt-1">
                   <Progress value={challengeProgress(state) * 100} />

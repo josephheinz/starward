@@ -3,7 +3,7 @@
 import Decimal, { type DecimalSource } from "break_infinity.js";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Maximize, Minus, Plus, RotateCcw } from "lucide-react";
+import { Eye, Maximize, Minus, Plus, RotateCcw } from "lucide-react";
 import { CURRENCY_NAME, NODES, NODE_MAP, type Currency, type NodeDef } from "@/game/nodes";
 import {
   BAL, allocate, applyTap, autoEquip, blackHole, devMaxAll, forge, forgeAll, buy, canBuy, cost, darkGain, equip, fmt, isHinted, isUnlocked, load, lv,
@@ -19,9 +19,16 @@ import {
 } from "@/components/ui/alert-dialog";
 import { cn } from "@/lib/utils";
 import { usePanZoom, type View } from "./usePanZoom";
+import { skyLayout, useStarfield } from "./starfield";
+import { Rich } from "./rich";
 import { AutomationPanel, ChallengePanel } from "./meta";
 import { PolicyPanel, POLICY_PANEL_W, StarMap, TechPanel, starMapSize } from "./StarMap";
 import { FleetPanel, ForgePanel, GEAR_W, GearPanel, PANEL_W, ResearchPanel } from "./panels";
+import { DESCENT_W, DescentPanel, RITE_W, RitePanel, WITNESS_W, WitnessPanel } from "./sleeper";
+import {
+  RITES, anoint, assign, beginRitual, descentOpen, dreadTier, equipItem, fightTitan, rewrite, setDescentZone, setSocket, sleeperOpen,
+  unequipItem, castRite,
+} from "@/game/sleeper";
 
 const COL = 130;
 const ROW = 124;
@@ -45,22 +52,37 @@ const STAR_RIGHT = pos({ x: -4.3, y: 0 }).left;
 const STAR_TOP = pos({ x: 0, y: 16.5 }).top;
 const LEGACY_POS = pos({ x: 2, y: 16 });
 const AETHER_POS = pos({ x: 1, y: 15 });
-// automation and challenge panels stack right of the dark and entropy layers
-const META_AT: Pt = { left: pos({ x: 5.6, y: 0 }).left, top: pos({ x: 0, y: 14.4 }).top };
+// automation beside Autobuyer and Auto-Supernova; challenges beside their rewards
+const AUTO_AT: Pt = { left: pos({ x: 4.6, y: 0 }).left, top: pos({ x: 0, y: 10.4 }).top };
+const META_AT: Pt = { left: pos({ x: 7.1, y: 0 }).left, top: pos({ x: 0, y: 14.4 }).top };
 const FLEET_STACK_W = GEAR_W + PANEL_W + 24;
+// the Sleeper: whispers under its first node, panels to the right of its cluster
+const WHISPER_POS = pos({ x: 9, y: 16 });
+const SLEEPER_AT: Pt = { left: pos({ x: 11.7, y: 0 }).left, top: pos({ x: 0, y: 21.5 }).top };
+const SLEEPER_W = RITE_W + DESCENT_W + WITNESS_W + 48;
+
+/** at Watched dread and up, some words go dark (stable per word) */
+const redact = (text: string, tier: number) =>
+  tier < 2
+    ? text
+    : text
+        .split(" ")
+        .map((w, i) => ([...w].reduce((a, c) => a + c.charCodeAt(0), i) % (tier >= 3 ? 3 : 5) === 0 && w.length > 3 ? "█".repeat(w.length) : w))
+        .join(" ");
 
 // one accent per currency, used sparingly
-const DOT: Record<Currency, string> = { energy: "bg-amber-300", matter: "bg-sky-400", dark: "bg-violet-400", entropy: "bg-rose-400", alloys: "bg-orange-300", science: "bg-teal-300", legacy: "bg-yellow-100", aether: "bg-fuchsia-200" };
-const LINE: Record<Currency, string> = { energy: "#fcd34d", matter: "#38bdf8", dark: "#a78bfa", entropy: "#fb7185", alloys: "#fdba74", science: "#5eead4", legacy: "#fef9c3", aether: "#f5d0fe" };
+const DOT: Record<Currency, string> = { energy: "bg-amber-300", matter: "bg-sky-400", dark: "bg-violet-400", entropy: "bg-rose-400", alloys: "bg-orange-300", science: "bg-teal-300", legacy: "bg-yellow-100", aether: "bg-fuchsia-200", whispers: "bg-lime-300" };
+const LINE: Record<Currency, string> = { energy: "#fcd34d", matter: "#38bdf8", dark: "#a78bfa", entropy: "#fb7185", alloys: "#fdba74", science: "#5eead4", legacy: "#fef9c3", aether: "#f5d0fe", whispers: "#bef264" };
 const RING: Record<Currency, string> = {
-  energy: "border-amber-300/60 shadow-[0_0_40px_-8px] shadow-amber-300/50",
-  matter: "border-sky-400/60 shadow-[0_0_32px_-8px] shadow-sky-400/50",
-  dark: "border-violet-400/60 shadow-[0_0_32px_-8px] shadow-violet-400/50",
-  entropy: "border-rose-400/60 shadow-[0_0_32px_-8px] shadow-rose-400/50",
-  alloys: "border-orange-300/60 shadow-[0_0_32px_-8px] shadow-orange-300/50",
-  science: "border-teal-300/60 shadow-[0_0_32px_-8px] shadow-teal-300/50",
-  legacy: "border-yellow-100/70 shadow-[0_0_40px_-8px] shadow-yellow-100/60",
-  aether: "border-fuchsia-200/70 shadow-[0_0_48px_-6px] shadow-fuchsia-300/60",
+  energy: "border-amber-300/60 outline-solid outline-4 outline-offset-0 outline-amber-300/30",
+  matter: "border-sky-400/60 outline-solid outline-4 outline-offset-0 outline-sky-400/30",
+  dark: "border-violet-400/60 outline-solid outline-4 outline-offset-0 outline-violet-400/30",
+  entropy: "border-rose-400/60 outline-solid outline-4 outline-offset-0 outline-rose-400/30",
+  alloys: "border-orange-300/60 outline-solid outline-4 outline-offset-0 outline-orange-300/30",
+  science: "border-teal-300/60 outline-solid outline-4 outline-offset-0 outline-teal-300/30",
+  legacy: "border-yellow-100/70 outline-solid outline-4 outline-offset-0 outline-yellow-100/30",
+  aether: "border-fuchsia-200/70 outline-solid outline-4 outline-offset-0 outline-fuchsia-300/30",
+  whispers: "border-lime-300/70 outline-solid outline-4 outline-offset-0 outline-lime-300/30",
 };
 
 // core near the bottom center at 100%
@@ -87,7 +109,9 @@ const elbow = (a: Pt, b: Pt) => {
 };
 const straight = (a: Pt, b: Pt) => `M${a.left},${a.top} L${b.left},${b.top}`;
 
-type Pop = { id: number; x: number; y: number; v: DecimalSource };
+const NOTICE_KEY = "starward-notice-seen";
+
+type Pop = { id: number; x: number; y: number; v: DecimalSource; auto?: boolean };
 
 export default function Game() {
   const [state, setState] = useState<GameState | null>(null);
@@ -95,8 +119,11 @@ export default function Game() {
   const [pops, setPops] = useState<Pop[]>([]);
   /** "wipe" or the id of a prestige node */
   const [confirm, setConfirm] = useState<string | null>(null);
+  // one-time note that the game is a work in progress (only rendered after load, so no hydration mismatch)
+  const [notice, setNotice] = useState(() => typeof window !== "undefined" && !localStorage.getItem(NOTICE_KEY));
   const stateRef = useRef<GameState | null>(null);
   const { ref: canvasRef, view, zoom, reset } = usePanZoom(startView);
+  const sky = useStarfield();
 
   useEffect(() => {
     stateRef.current = state;
@@ -120,12 +147,14 @@ export default function Game() {
     };
   }, []);
 
-  // dev console helpers: starward.maxAll(), starward.reset()
+  // dev console helpers: starward.maxAll(), starward.levels({...}), starward.reset()
   useEffect(() => {
     if (process.env.NODE_ENV === "production") return;
     const w = window as unknown as { starward?: object };
     w.starward = {
       maxAll: () => setState((s) => s && devMaxAll(s)),
+      /** set node levels, e.g. starward.levels({ autopilot: 5 }) */
+      levels: (l: Record<string, number>) => setState((s) => s && { ...s, levels: { ...s.levels, ...l } }),
       reset: () => {
         wipe();
         setState(newGame());
@@ -136,17 +165,51 @@ export default function Game() {
     };
   }, []);
 
+  // rites on keys 1–0
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const r = RITES.find((x) => x.key === e.key);
+      if (r && stateRef.current && descentOpen(stateRef.current)) setState((s) => s && castRite(s, r.id));
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  const addPop = useCallback((x: number, y: number, v: DecimalSource, auto = false) => {
+    const pop = { id: Math.random(), x, y, v, auto };
+    setPops((p) => [...p.slice(-12), pop]);
+    setTimeout(() => setPops((p) => p.filter((q) => q.id !== pop.id)), 800);
+  }, []);
+
   const onTap = useCallback((e: React.MouseEvent) => {
     const s = stateRef.current;
     if (!s) return;
     // pop position in core-local canvas space, independent of zoom
     const rect = e.currentTarget.getBoundingClientRect();
     const k = CORE / rect.width;
-    const pop = { id: Math.random(), x: (e.clientX - rect.left) * k, y: (e.clientY - rect.top) * k, v: stats(s).tap };
-    setPops((p) => [...p.slice(-12), pop]);
-    setTimeout(() => setPops((p) => p.filter((q) => q.id !== pop.id)), 800);
+    addPop((e.clientX - rect.left) * k, (e.clientY - rect.top) * k, stats(s).tap);
     setState((s) => (s ? applyTap(s) : s));
-  }, []);
+  }, [addPop]);
+
+  // auto-taps (Autopilot) pop on the core too: at most 4 a second, each showing the taps it stands for
+  useEffect(() => {
+    const STEP = 0.25;
+    let owed = 0;
+    const id = setInterval(() => {
+      const s = stateRef.current;
+      if (!s) return;
+      const st = stats(s);
+      if (!st.autoTaps || st.tap.lte(0)) return;
+      owed += st.autoTaps * STEP;
+      if (owed < 1) return;
+      const n = Math.floor(owed);
+      owed -= n;
+      const a = Math.random() * Math.PI * 2, r = CORE * (0.18 + Math.random() * 0.22);
+      addPop(CORE / 2 + Math.cos(a) * r, CORE / 2 + Math.sin(a) * r, st.tap.mul(n), true);
+    }, STEP * 1000);
+    return () => clearInterval(id);
+  }, [addPop]);
 
   if (!state) return <div className="flex flex-1 items-center justify-center text-muted-foreground">Loading…</div>;
 
@@ -193,6 +256,9 @@ export default function Game() {
   const hasAuto = ["autobuy", "autolab", "autonova", "autohole", "autoforge"].some((id) => lv(state, id) > 0);
   const hasTrials = lv(state, "trials") > 0;
   const hasLegacy = state.legacyTotal > 0 || legacy > 0;
+  const hasSleeper = sleeperOpen(state);
+  const hasDescent = descentOpen(state);
+  const tier = hasSleeper ? dreadTier(state) : 0;
   const sm = starMapSize(state);
   const STAR_AT: Pt = { left: STAR_RIGHT - sm.w, top: STAR_TOP };
   const TECH_AT: Pt = { left: STAR_AT.left, top: STAR_AT.top - 24 };
@@ -212,8 +278,10 @@ export default function Game() {
     ...(hasLab ? [RESEARCH_AT, { left: RESEARCH_AT.left + PANEL_W, top: RESEARCH_AT.top + 420 }] : []),
     ...(hasCiv ? [POLICY_AT, { left: STAR_RIGHT, top: STAR_AT.top + sm.h }, { left: TECH_AT.left, top: TECH_AT.top - 480 }] : []),
     ...(hasLegacy ? [LEGACY_POS] : []),
+    ...(hasSleeper ? [WHISPER_POS, SLEEPER_AT, { left: SLEEPER_AT.left + SLEEPER_W, top: SLEEPER_AT.top + 1100 }] : []),
     ...(hasAether ? [AETHER_POS, pos({ x: 6, y: 20 })] : []),
-    ...(hasAuto || hasTrials ? [META_AT, { left: META_AT.left + 300, top: META_AT.top + 800 }] : []),
+    ...(hasAuto ? [AUTO_AT, { left: AUTO_AT.left + 300, top: AUTO_AT.top + 260 }] : []),
+    ...(hasTrials ? [META_AT, { left: META_AT.left + 300, top: META_AT.top + 560 }] : []),
     ...(hasFleet ? [FLEET_AT, { left: FLEET_AT.left + FLEET_STACK_W, top: FLEET_AT.top + 1000 }] : []),
   ];
 
@@ -223,9 +291,9 @@ export default function Game() {
   return (
     <div
       ref={canvasRef}
-      className="space-bg relative h-dvh w-full cursor-grab touch-none overflow-hidden select-none"
+      className={cn("space-bg relative h-dvh w-full cursor-grab touch-none overflow-hidden select-none", tier > 0 && `dread-${tier}`)}
       style={{
-        backgroundPosition: [0.15, 0.3, 0.5, 0.25].map((k) => `${view.x * k}px ${view.y * k}px`).join(", ") + ", 0 0, 0 0",
+        ...(sky && { backgroundImage: sky.image, ...skyLayout(view, window.innerWidth, window.innerHeight) }),
       }}
     >
       <div
@@ -243,6 +311,7 @@ export default function Game() {
           {hasCiv && link(straight(pos(NODE_MAP.starcharts), { left: STAR_RIGHT, top: pos(NODE_MAP.starcharts).top }), "alloys", 2)}
           {hasLegacy && link(straight(pos(NODE_MAP.heritage), LEGACY_POS), "legacy")}
           {hasAether && link(straight(pos(NODE_MAP.egg), AETHER_POS), "aether")}
+          {hasSleeper && link(straight(pos(NODE_MAP.stirs), WHISPER_POS), "whispers")}
           {state.aetherTotal.gt(0) &&
             link(`M${AETHER_POS.left},${AETHER_POS.top} H${pos(NODE_MAP.firstlight).left} V${pos(NODE_MAP.firstlight).top}`, "aether")}
           {hasFleet && link(straight(pos(NODE_MAP.hangar), { left: FLEET_AT.left, top: pos(NODE_MAP.hangar).top }), "matter", 2)}
@@ -269,8 +338,9 @@ export default function Game() {
         {/* resources */}
         <Resource at={CORE_POS} size={CORE} currency="energy" value={state.energy} rate={st.energyPerSec.add(st.tap.mul(st.autoTaps))} onClick={onTap}>
           <span className="text-[10px] text-muted-foreground">tap +{fmt(st.tap)}</span>
+          {tier >= 2 && <Eye className="dread-eye absolute top-3 size-4 text-lime-300/80" />}
           {pops.map((p) => (
-            <span key={p.id} className="pop pointer-events-none absolute text-sm text-amber-200" style={{ left: p.x, top: p.y }}>
+            <span key={p.id} className={cn("pop pointer-events-none absolute text-sm", p.auto ? "text-xs text-amber-200/60" : "text-amber-200")} style={{ left: p.x, top: p.y }}>
               +{fmt(p.v)}
             </span>
           ))}
@@ -313,16 +383,18 @@ export default function Game() {
           />
         )}
         {hasCiv && <PolicyPanel at={POLICY_AT} state={state} onToggle={(id) => setState((s) => s && togglePolicy(s, id))} />}
-        {(hasAuto || hasTrials) && (
-          <div className="absolute flex flex-col gap-6" style={{ left: META_AT.left, top: META_AT.top }}>
-            {hasAuto && <AutomationPanel state={state} onSet={(patch) => setState((s) => s && setAuto(s, patch))} />}
-            {hasTrials && (
-              <ChallengePanel
-                state={state}
-                onStart={(id) => setState((s) => s && startChallenge(s, id))}
-                onAbandon={() => setState((s) => s && abandonChallenge(s))}
-              />
-            )}
+        {hasAuto && (
+          <div className="absolute" style={{ left: AUTO_AT.left, top: AUTO_AT.top }}>
+            <AutomationPanel state={state} onSet={(patch) => setState((s) => s && setAuto(s, patch))} />
+          </div>
+        )}
+        {hasTrials && (
+          <div className="absolute" style={{ left: META_AT.left, top: META_AT.top }}>
+            <ChallengePanel
+              state={state}
+              onStart={(id) => setState((s) => s && startChallenge(s, id))}
+              onAbandon={() => setState((s) => s && abandonChallenge(s))}
+            />
           </div>
         )}
         {hasAether && (
@@ -334,6 +406,36 @@ export default function Game() {
           <Resource at={LEGACY_POS} size={RES} currency="legacy" value={state.legacy}>
             {legacy > 0 && <span className="text-[10px] text-muted-foreground">ascend +{fmt(legacy)}</span>}
           </Resource>
+        )}
+        {hasSleeper && (
+          <Resource at={WHISPER_POS} size={RES} currency="whispers" value={state.whispers} />
+        )}
+        {hasSleeper && (
+          <div className="absolute flex items-start gap-6" style={{ left: SLEEPER_AT.left, top: SLEEPER_AT.top }}>
+            <RitePanel
+              state={state}
+              onSocket={(i, sig) => setState((s) => s && setSocket(s, i, sig))}
+              onRitual={() => setState((s) => s && beginRitual(s))}
+              onAssign={(role, d) => setState((s) => s && assign(s, role, d))}
+              onRewrite={(id, o) => setState((s) => s && rewrite(s, id, o))}
+            />
+            {hasDescent && (
+              <DescentPanel
+                state={state}
+                onZone={(z) => setState((s) => s && setDescentZone(s, z))}
+                onTitan={(id) => setState((s) => s && fightTitan(s, id))}
+                onRite={(id) => setState((s) => s && castRite(s, id))}
+              />
+            )}
+            {hasDescent && (
+              <WitnessPanel
+                state={state}
+                onEquip={(id) => setState((s) => s && equipItem(s, id))}
+                onUnequip={(i) => setState((s) => s && unequipItem(s, i))}
+                onAnoint={(id) => setState((s) => s && anoint(s, id))}
+              />
+            )}
+          </div>
         )}
         {hasFleet && (
           <div className="absolute flex flex-col items-start gap-6" style={{ left: FLEET_AT.left, top: FLEET_AT.top }}>
@@ -377,7 +479,7 @@ export default function Game() {
               style={{ left: left - NODE / 2, top: top - NODE / 2, width: NODE, height: NODE }}
             >
               {afford && <span className={cn("absolute top-2 right-3 size-1.5 rounded-full", DOT[p ? p.currency : n.currency])} />}
-              <span className="text-[11px] leading-tight font-medium">{p ? p.label : unlocked || isExcluded(state, n) ? n.name : "?"}</span>
+              <span className="text-[11px] leading-tight font-medium">{p ? p.label : unlocked || isExcluded(state, n) || state.seen.includes(n.id) ? n.name : "?"}</span>
               {p ? (
                 <span className="font-mono text-[10px] text-muted-foreground">+{fmt(p.gain)}</span>
               ) : (
@@ -398,13 +500,13 @@ export default function Game() {
         {hov && (
           <Card
             size="sm"
-            className="pointer-events-none absolute z-10 w-56 -translate-x-1/2 -translate-y-full shadow-lg"
+            className={cn("pointer-events-none absolute z-10 -translate-x-1/2 -translate-y-full shadow-lg", hov.desc.includes("$") ? "w-[22rem]" : "w-56")}
             style={{ left: pos(hov).left, top: pos(hov).top - NODE / 2 - 8 }}
           >
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
                 <span className={cn("size-2 rounded-full", DOT[hov.currency])} />
-                {isUnlocked(state, hov) || isExcluded(state, hov) ? hov.name : "???"}
+                {isUnlocked(state, hov) || isExcluded(state, hov) || state.seen.includes(hov.id) ? hov.name : "???"}
               </CardTitle>
               <CardDescription>
                 {prestigeOf(hov)
@@ -412,12 +514,16 @@ export default function Game() {
                     ? `Click for +${fmt(prestigeOf(hov)!.gain)} ${CURRENCY_NAME[prestigeOf(hov)!.currency]}. ${prestigeOf(hov)!.resets}`
                     : prestigeOf(hov)!.need
                   : isUnlocked(state, hov)
-                    ? hov.desc + (hov.excludes ? `. Can't be taken with ${NODE_MAP[hov.excludes].name}.` : "")
+                    ? <><Rich text={(t) => redact(t, tier)}>{hov.desc}</Rich>{hov.excludes && `. Can't be taken with ${NODE_MAP[hov.excludes].name}.`}</>
                     : isExcluded(state, hov)
-                      ? `${hov.desc}. You took ${NODE_MAP[hov.excludes!].name}; switch after the next reset.`
-                      : hov.challenge && hov.requires.every((r) => lv(state, r) > 0)
+                      ? <><Rich>{hov.desc}</Rich>. You took {NODE_MAP[hov.excludes!].name}; switch after the next reset.</>
+                      : hov.afterNova && !state.supernovas && hov.requires.every((r) => lv(state, r) > 0)
+                        ? "Go Supernova once to unlock."
+                        : hov.challenge && hov.requires.every((r) => lv(state, r) > 0)
                         ? `Clear the ${CHALLENGES.find((c) => c.id === hov.challenge)!.name} challenge.`
-                        : `Requires ${hov.requires.map((r) => NODE_MAP[r].name).join(" + ")}`}
+                        : state.seen.includes(hov.id)
+                          ? <><Rich>{hov.desc}</Rich>. Requires {hov.requires.map((r) => NODE_MAP[r].name).join(" + ")}.</>
+                          : `Requires ${hov.requires.map((r) => NODE_MAP[r].name).join(" + ")}`}
               </CardDescription>
               <CardAction>
                 <Badge variant="secondary" className="font-mono">{lv(state, hov.id)}/{maxLv(state, hov)}</Badge>
@@ -433,6 +539,7 @@ export default function Game() {
         )}
       </div>
 
+      {tier > 0 && <div className={`dread-veil pointer-events-none absolute inset-0 dread-veil-${tier}`} />}
       <div className="absolute right-4 bottom-4 flex items-center gap-1 rounded-lg border bg-popover p-1 shadow-sm" data-no-pan>
         <Button variant="ghost" size="icon-sm" aria-label="Zoom out" onClick={() => zoom(1 / 1.25)}>
           <Minus />
@@ -448,6 +555,27 @@ export default function Game() {
           <RotateCcw />
         </Button>
       </div>
+
+      <AlertDialog open={notice}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Starward is a work in progress</AlertDialogTitle>
+            <AlertDialogDescription>
+              Everything is subject to change: balance, features, and the way progress is saved.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <Button
+              onClick={() => {
+                localStorage.setItem(NOTICE_KEY, "1");
+                setNotice(false);
+              }}
+            >
+              Got it
+            </Button>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       <AlertDialog open={confirm !== null} onOpenChange={(o) => !o && setConfirm(null)}>
         <AlertDialogContent>

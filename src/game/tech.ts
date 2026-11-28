@@ -39,6 +39,7 @@ export const TECHS: TechDef[] = [
   { id: "lore", name: "Precursor Lore", desc: "Anomaly rewards ×3, relics ×2", cost: 1.2e4, rare: { relics: 150 }, time: 1200, requires: ["xenobiology"], col: 2, row: 4 },
   // tier 4
   { id: "leviathan", name: "Leviathan Hull", desc: "Ship: twelve slots, built to last", cost: 2e5, rare: { crystals: 3000, plasma: 3000, biomass: 1500 }, time: 3600, requires: ["carrier"], hull: "leviathan", col: 3, row: 0 },
+  { id: "archaeology", name: "Forbidden Archaeology", desc: "Something under the ruins answers. Opens The Sleeper Stirs", cost: 3e5, rare: { relics: 3000 }, time: 3600, requires: ["lore"], col: 3, row: 4 },
   { id: "unification", name: "Galactic Unification", desc: "Unlocks the Stellar Gate wonder: Ascension", cost: 2.5e5, rare: { relics: 1500, biomass: 2000 }, time: 3600, requires: ["federation", "megaengineering"], col: 3, row: 2 },
 ];
 export const TECH_MAP: Record<string, TechDef> = Object.fromEntries(TECHS.map((t) => [t.id, t]));
