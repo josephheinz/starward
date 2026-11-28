@@ -104,7 +104,7 @@ const DEFS: Def[] = [
   // automation
   { id: "autobuy", name: "Autobuyer", desc: "Buys normal upgrades for you (not choices)", currency: "dark", baseCost: 30, growth: 1, max: 1, requires: ["autopilot"], x: 4, y: 9, layer: "dark" },
   { id: "autonova", name: "Auto-Supernova", desc: "Goes Supernova at the threshold you set", currency: "dark", baseCost: 60, growth: 1, max: 1, requires: ["autobuy"], x: 4, y: 10, layer: "dark" },
-  { id: "seepage", name: "Dark Seepage", desc: "Each second, gain 0.2% of your pending Supernova dark matter without resetting", currency: "entropy", baseCost: 5, growth: 4, max: 10, requires: ["primordial"], x: 4, y: 13, layer: "entropy" },
+  { id: "seepage", name: "Dark Seepage", desc: "Each second, gain 0.2% of your pending Supernova dark matter without resetting", currency: "entropy", baseCost: 5, growth: 3, max: 10, requires: ["primordial"], x: 4, y: 13, layer: "entropy" },
   { id: "autolab", name: "Auto-Research", desc: "Assigns free research power", currency: "dark", baseCost: 20, growth: 1, max: 1, requires: ["darkflow"], x: -3, y: 10, layer: "dark" },
 
   // black hole
@@ -112,15 +112,15 @@ const DEFS: Def[] = [
 
   // entropy (never reset)
   { id: "secondlaw", name: "Second Law", desc: "Start each cycle with Remnant and 10 dark matter", currency: "entropy", baseCost: 1, growth: 1, max: 1, requires: [], x: 0, y: 11, layer: "entropy" },
-  { id: "inflation", name: "Inflation", desc: "All energy ×2", currency: "entropy", baseCost: 1, growth: 4, max: 15, requires: ["secondlaw"], x: -2, y: 12, layer: "entropy" },
+  { id: "inflation", name: "Inflation", desc: "All energy ×2", currency: "entropy", baseCost: 1, growth: 3, max: 15, requires: ["secondlaw"], x: -2, y: 12, layer: "entropy" },
   { id: "hawking", name: "Hawking Radiation", desc: "Dark matter from Supernova ×1.3", currency: "entropy", baseCost: 2, growth: 3, max: 15, requires: ["secondlaw"], x: -1, y: 12, layer: "entropy" },
   { id: "dilation", name: "Time Dilation", desc: "Research speed ×2", currency: "entropy", baseCost: 2, growth: 3, max: 10, requires: ["secondlaw"], x: 0, y: 12, layer: "entropy" },
   { id: "spaghetti", name: "Tidal Forces", desc: "Fleet attack and hull ×1.5", currency: "entropy", baseCost: 2, growth: 3, max: 15, requires: ["secondlaw"], x: 1, y: 12, layer: "entropy" },
   { id: "primordial", name: "Primordial", desc: "Research levels survive Supernova and Black Hole", currency: "entropy", baseCost: 5, growth: 1, max: 1, requires: ["secondlaw"], x: 2, y: 12, layer: "entropy" },
   { id: "stellarforge", name: "Stellar Forge", desc: "Gear level cap +2", currency: "entropy", baseCost: 3, growth: 3, max: 5, requires: ["spaghetti"], x: 1, y: 13, layer: "entropy" },
-  { id: "evaporation", name: "Hawking Evaporation", desc: "Each second, gain 0.2% of your pending Black Hole entropy without resetting", currency: "entropy", baseCost: 10, growth: 4, max: 10, requires: ["wormhole"], x: 0, y: 14, layer: "entropy" },
+  { id: "evaporation", name: "Hawking Evaporation", desc: "Each second, gain 0.2% of your pending Black Hole entropy without resetting", currency: "entropy", baseCost: 10, growth: 3, max: 10, requires: ["wormhole"], x: 0, y: 14, layer: "entropy" },
   { id: "radiance", name: "Hawking Radiance", desc: "Dark Seepage and Hawking Evaporation ×2", currency: "aether", baseCost: 2, growth: 3, max: 10, requires: ["arrow"], x: 6, y: 19, layer: "aether" },
-  { id: "bloom", name: "Hawking Bloom", desc: "Entropy from Black Hole ×1.2", currency: "entropy", baseCost: 5, growth: 5, max: 10, requires: ["hawking"], x: -1, y: 13, layer: "entropy" },
+  { id: "bloom", name: "Hawking Bloom", desc: "Entropy from Black Hole ×1.2", currency: "entropy", baseCost: 5, growth: 3, max: 10, requires: ["hawking"], x: -1, y: 13, layer: "entropy" },
   { id: "egg", name: "Cosmic Egg", desc: "Unlocks the Big Bang: start a new universe for aether", currency: "entropy", baseCost: 1e6, growth: 1, max: 1, requires: ["evaporation"], x: 0, y: 15, layer: "entropy" },
   { id: "starcharts", name: "Star Charts", desc: "Unlocks the star map: scan systems, found colonies, build a civilization", currency: "entropy", baseCost: 2, growth: 1, max: 1, requires: ["inflation"], x: -2, y: 13, layer: "entropy" },
 

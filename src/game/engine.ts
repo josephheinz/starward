@@ -21,6 +21,8 @@ export const BAL = {
   /** entropy gain = (darkTotal / entropyBase)^entropyExp */
   entropyBase: 10,
   entropyExp: 0.3,
+  /** dark matter from Supernova ×(1 + entropy total)^entropyPullExp */
+  entropyPullExp: 0.4,
   labGrowth: 1.12,
   /** softcaps: past start, growth is raised to power */
   energyCap: [1e15, 0.5] as const,
@@ -476,9 +478,12 @@ export function advance(s: GameState, seconds: number): GameState {
 
 // ---------- prestige ----------
 
+/** entropy's built-in pull on dark matter gain */
+export const entropyPull = (s: GameState) => (s.challenge ? 1 : s.entropyTotal.add(1).pow(BAL.entropyPullExp).toNumber());
+
 export function darkGain(s: GameState) {
   if (!lv(s, "collapse") || s.challenge) return D(0);
-  const mult = 1.2 ** lv(s, "echo") * 1.3 ** lv(s, "hawking") * labMult(s, "astrometrics") * 1.15 ** lv(s, "voidengine") * 1.5 ** lv(s, "manyworlds") * sleeperDarkMult(s);
+  const mult = 1.2 ** lv(s, "echo") * 1.3 ** lv(s, "hawking") * labMult(s, "astrometrics") * 1.15 ** lv(s, "voidengine") * 1.5 ** lv(s, "manyworlds") * sleeperDarkMult(s) * entropyPull(s);
   return softcap(s.runEnergy.div(BAL.darkBase).pow(BAL.darkExp).mul(mult), BAL.darkCap).floor();
 }
 
