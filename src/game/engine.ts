@@ -574,12 +574,15 @@ export function blackHole(s: GameState): GameState {
 
 // ---------- big bang ----------
 
-export const BANG_BASE = 4e6;
+export const BANG_BASE = 1.6e5;
 /** entropy total that yields the first aether */
 export const BANG_MIN = BANG_BASE * 0.25 ** (4 / 3);
+/** the first Big Bang is worth at least this much aether */
+const FIRST_BANG_AETHER = 3;
 export function aetherGain(s: GameState) {
   if (!lv(s, "egg") || s.challenge) return D(0);
-  return s.entropyTotal.div(BANG_BASE).pow(0.75).mul(4 * effectMult(s, "aether")).floor();
+  const g = s.entropyTotal.div(BANG_BASE).pow(0.75).mul(4 * effectMult(s, "aether")).floor();
+  return s.bangs === 0 && g.gte(1) ? Decimal.max(g, FIRST_BANG_AETHER) : g;
 }
 
 /** a new universe: run, dark and entropy reset (one-time entropy unlocks stay); civ, legacy, aether, gear and sectors stay */

@@ -14,6 +14,7 @@ import {
   allocate, applyTap, autoEquip, blackHole, forgeAll, buy, canBuy, darkGain, labUnlocked, lv, newGame, setShip, setZone, shipUnlocked,
   entropyGain, stats, galaxy, civUnlocked, sysState, slotCount, canScan, scan, canColonize, colonize, canBuild, startBuild, civStats,
   buildable, canQueue, overflowed, affordRatio, fmt, maxLv, aetherGain, bigBang, queueTech, canStudy, studyAnomaly, togglePolicy, policySlots, legacyGain, ascend, hasTech, wonderBuilt, demolish, supernova, tick, type GameState,
+  BANG_MIN,
 } from "../src/game/engine";
 
 const HOURS = Number(process.argv[2] ?? 24);
@@ -186,14 +187,17 @@ for (let t = 0; t < HOURS * 3600; t += DT) {
 
   // beeline unlocks on the path to the next prestige layer, then
   // buy the upgrade that costs the smallest share of its currency, repeatedly
-  for (const id of ["remnant", "echo", "horizon", "stirs", "door"]) {
+  for (const id of ["remnant", "echo", "horizon", "wormhole", "stirs", "door"]) {
     const n = NODES.find((x) => x.id === id)!;
     if (!lv(s, id) && canBuy(s, n)) s = buy(s, id);
   }
   const saving = !lv(s, "horizon") && lv(s, "echo") > 0;
+  // close to the Big Bang: hold entropy for the Cosmic Egg
+  const eggSaving = !process.env.NOBANG && !lv(s, "egg") && s.entropyTotal.gte(BANG_MIN * 0.5);
   for (let guard = 0; guard < 300; guard++) {
     const options = NODES.filter((n) => !(PRESTIGE.has(n.id) && lv(s, n.id)))
       .filter((n) => !(saving && n.currency === "dark"))
+      .filter((n) => !(eggSaving && n.currency === "entropy" && n.id !== "egg"))
       .filter((n) => !(n.currency === "aether" && !lv(s, "stirs") && hasTech(s, "archaeology") && n.id !== "stirs"))
       .filter((n) => canBuy(s, n));
     if (!options.length) break;
