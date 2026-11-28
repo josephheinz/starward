@@ -360,7 +360,10 @@ function GodsCodex({ state, open, onClose }: { state: GameState; open: boolean; 
                   </p>
                   <p className="text-muted-foreground italic">{g.lore}</p>
                   <p>
-                    Bound: <span className="text-lime-300">{godText(g, 0)}</span> · Enshrined: <span className="text-violet-300">{godText(g, 1)}</span>
+                    Bound: <span className="text-lime-300">{godText(g, 0)}</span>
+                  </p>
+                  <p>
+                    Enshrined: <span className="text-violet-300">{godText(g, 1)}</span>
                   </p>
                   {!fits && <p className="text-muted-foreground">Needs {g.circle.length} sockets</p>}
                 </div>
