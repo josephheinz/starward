@@ -208,11 +208,11 @@ function CircleTab({ state, onSocket, onRitual, onSacrifice }: {
                 disabled={!have || running}
                 onClick={() => setPick(pick === id ? null : id)}
                 className={cn(
-                  "flex aspect-square flex-col items-center justify-center gap-0.5 rounded-lg border text-[11px] leading-tight transition-colors hover:bg-muted disabled:pointer-events-none disabled:opacity-40",
+                  "flex flex-col items-center justify-center gap-1 rounded-lg border px-1 py-2.5 text-[11px] leading-tight transition-colors hover:bg-muted disabled:pointer-events-none disabled:opacity-40",
                   pick === id && "border-lime-300/70 bg-lime-300/10",
                 )}
               >
-                <SigilIcon id={id} className="size-7" />
+                <SigilIcon id={id} className="mb-0.5 size-7" />
                 <span>{SIGILS[id]}</span>
                 <span className="font-mono text-muted-foreground">{have}</span>
               </button>
