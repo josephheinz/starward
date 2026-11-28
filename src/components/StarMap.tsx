@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import { cn } from "@/lib/utils";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import {
   ANOMALIES, BUILDINGS, BUILDING_IDS, COLONY_TRAVEL_S, RARES, RES_COLOR, SYS_TYPES, TRAITS,
   type BuildingId, type Rare, type Res,
@@ -164,39 +165,47 @@ export function StarMap({ at, state, st, onScan, onColonize, onBuild, onDemolish
             const anomaly = known && x.anomaly && !ss.resolved;
             const wonder = ss.buildings?.some((b) => b && BUILDINGS[b].wonder);
             return (
-              <button
-                key={x.id}
-                type="button"
-                onClick={() => setSelected(x.id)}
-                className="group absolute flex -translate-x-1/2 -translate-y-1/2 flex-col items-center"
-                style={{ left: x.x, top: x.y }}
-              >
-                <span
-                  className={cn(
-                    "block rounded-full border-2 transition-transform group-hover:scale-110",
-                    sel === x.id && "ring-2 ring-white ring-offset-2 ring-offset-transparent",
-                  )}
-                  style={{
-                    width: size,
-                    height: size,
-                    background: known ? t.color : "transparent",
-                    borderColor: ss.owned ? CIV : known ? "transparent" : "var(--muted-foreground)",
-                    borderStyle: known ? "solid" : "dashed",
-                    boxShadow: wonder
-                      ? `0 0 0 4px rgb(255 255 255 / 0.15), 0 0 24px 2px ${t.color}`
-                      : known ? `0 0 14px -2px ${t.color}` : undefined,
-                  }}
-                />
-                {anomaly && <CircleAlert className="absolute -top-2.5 -right-3 size-3.5 text-amber-300" />}
-                <span
-                  className={cn(
-                    "pointer-events-none absolute top-full mt-1 text-[10px] whitespace-nowrap",
-                    ss.owned ? "text-emerald-300" : "text-muted-foreground",
-                  )}
+              <Tooltip key={x.id}>
+                <TooltipTrigger
+                  render={<SysButton />}
+                  delay={80}
+                  closeDelay={0}
+                  onClick={() => setSelected(x.id)}
+                  className="group absolute flex -translate-x-1/2 -translate-y-1/2 flex-col items-center"
+                  style={{ left: x.x, top: x.y }}
                 >
-                  {known ? x.name : "?"}
-                </span>
-              </button>
+                  <span
+                    className={cn(
+                      "block rounded-full border-2 transition-transform group-hover:scale-110",
+                      sel === x.id && "ring-2 ring-white ring-offset-2 ring-offset-transparent",
+                    )}
+                    style={{
+                      width: size,
+                      height: size,
+                      background: known ? t.color : "transparent",
+                      borderColor: ss.owned ? CIV : known ? "transparent" : "var(--muted-foreground)",
+                      borderStyle: known ? "solid" : "dashed",
+                      boxShadow: wonder
+                        ? `0 0 0 4px rgb(255 255 255 / 0.15), 0 0 24px 2px ${t.color}`
+                        : known ? `0 0 14px -2px ${t.color}` : undefined,
+                    }}
+                  />
+                  {anomaly && <CircleAlert className="absolute -top-2.5 -right-3 size-3.5 text-amber-300" />}
+                  <span
+                    className={cn(
+                      "pointer-events-none absolute top-full mt-1 text-[10px] whitespace-nowrap",
+                      ss.owned ? "text-emerald-300" : "text-muted-foreground",
+                    )}
+                  >
+                    {known ? x.name : "?"}
+                  </span>
+                </TooltipTrigger>
+                {known && (
+                  <TooltipContent side="right" className="flex-col items-start gap-1.5">
+                    <SystemSummary state={state} id={x.id} />
+                  </TooltipContent>
+                )}
+              </Tooltip>
             );
           })}
         </div>
@@ -231,6 +240,50 @@ export function StarMap({ at, state, st, onScan, onColonize, onBuild, onDemolish
         </div>
       </CardContent>
     </Card>
+  );
+}
+
+const SysButton = (props: React.ComponentProps<"button">) => <button type="button" {...props} />;
+
+/** what a system holds, at a glance: buildings with counts, slots, traits, work in progress */
+function SystemSummary({ state, id }: { state: GameState; id: number }) {
+  const x = galaxy(state).systems[id];
+  const ss = sysState(state, id);
+  const t = SYS_TYPES[x.type];
+  const counts = new Map<BuildingId, number>();
+  for (const b of ss.buildings ?? []) if (b) counts.set(b, (counts.get(b) ?? 0) + 1);
+  const used = [...counts.values()].reduce((a, b) => a + b, 0);
+  return (
+    <>
+      <span className="flex w-full items-center gap-2">
+        <span className="size-2.5 rounded-full" style={{ background: t.color }} />
+        <span className="text-sm font-medium">{x.name}</span>
+        <span className="ml-auto text-muted-foreground">{ss.owned ? `${used}/${slotCount(state, id)} slots` : t.name}</span>
+      </span>
+      {counts.size > 0 && (
+        <span className="grid w-full grid-cols-2 gap-x-4 gap-y-1">
+          {[...counts].map(([b, n]) => {
+            const Icon = BUILDING_ICON[b];
+            return (
+              <span key={b} className="flex items-center gap-1.5">
+                <Icon className="size-3.5 text-emerald-300" />
+                <span>{BUILDINGS[b].name}</span>
+                <span className="ml-auto font-mono text-muted-foreground">×{n}</span>
+              </span>
+            );
+          })}
+        </span>
+      )}
+      {ss.owned && counts.size === 0 && !ss.build && <span className="text-muted-foreground">No buildings yet</span>}
+      {ss.build && <span className="text-muted-foreground">Building {BUILDINGS[ss.build.id].name}</span>}
+      {x.traits.length > 0 && (
+        <span className="flex flex-wrap gap-x-2">
+          {x.traits.map((tr) => (
+            <span key={tr} className={TRAITS[tr].good ? "text-emerald-300" : "text-rose-300"}>{TRAITS[tr].name}</span>
+          ))}
+        </span>
+      )}
+    </>
   );
 }
 
