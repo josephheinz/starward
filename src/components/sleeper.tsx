@@ -198,19 +198,24 @@ function CircleTab({ state, onSocket, onRitual, onSacrifice }: {
       </div>
       <div className="space-y-1.5">
         <p className="text-xs text-muted-foreground uppercase">Sigils</p>
-        <div className="grid grid-cols-4 gap-1.5">
+        <div className="grid grid-cols-8 gap-1.5">
           {SIGIL_IDS.map((id) => {
             const have = sl.sigils[id] ?? 0;
             return (
-              <Button
+              <button
                 key={id}
-                size="sm"
-                variant={pick === id ? "secondary" : "outline"}
+                type="button"
                 disabled={!have || running}
                 onClick={() => setPick(pick === id ? null : id)}
+                className={cn(
+                  "flex aspect-square flex-col items-center justify-center gap-0.5 rounded-lg border text-[11px] leading-tight transition-colors hover:bg-muted disabled:pointer-events-none disabled:opacity-40",
+                  pick === id && "border-lime-300/70 bg-lime-300/10",
+                )}
               >
-                <SigilIcon id={id} /> {SIGILS[id]} <span className="font-mono text-muted-foreground">{have}</span>
-              </Button>
+                <SigilIcon id={id} className="size-7" />
+                <span>{SIGILS[id]}</span>
+                <span className="font-mono text-muted-foreground">{have}</span>
+              </button>
             );
           })}
         </div>
@@ -263,6 +268,33 @@ function CircleTab({ state, onSocket, onRitual, onSacrifice }: {
 }
 
 // ---------- old gods ----------
+
+/** a god's pattern drawn as the circle it wants: sigils around a ring, first at the top */
+function MiniRing({ circle }: { circle: SigilId[] }) {
+  const C = 48, R = 34, n = circle.length;
+  const at = (i: number) => {
+    const a = (Math.PI * 2 * i) / n - Math.PI / 2;
+    return { x: C + R * Math.cos(a), y: C + R * Math.sin(a) };
+  };
+  return (
+    <div className="relative shrink-0" style={{ width: C * 2, height: C * 2 }} role="img" aria-label={circle.map((s) => SIGILS[s]).join(", ")}>
+      <svg className="absolute inset-0" width={C * 2} height={C * 2} aria-hidden>
+        <circle cx={C} cy={C} r={R} fill="none" stroke="var(--border)" />
+        <polygon points={circle.map((_, i) => `${at(i).x},${at(i).y}`).join(" ")} fill="rgb(167 139 250 / 0.06)" stroke="rgb(167 139 250 / 0.35)" />
+      </svg>
+      {circle.map((sig, i) => (
+        <span
+          key={i}
+          title={SIGILS[sig]}
+          className="absolute flex size-7 items-center justify-center rounded-full border bg-popover"
+          style={{ left: at(i).x - 14, top: at(i).y - 14 }}
+        >
+          <SigilIcon id={sig} className="size-4.5" />
+        </span>
+      ))}
+    </div>
+  );
+}
 
 function SigilIcon({ id, className }: { id: SigilId; className?: string }) {
   const I = SIGIL_ICON[id];
@@ -330,15 +362,9 @@ function GodsCodex({ state, open, onClose }: { state: GameState; open: boolean; 
                   <p>
                     Bound: <span className="text-lime-300">{godText(g, 0)}</span> · Enshrined: <span className="text-violet-300">{godText(g, 1)}</span>
                   </p>
-                  <div className="flex items-center gap-1">
-                    {g.circle.map((sig, i) => (
-                      <span key={i} title={SIGILS[sig]} className="flex size-7 items-center justify-center rounded-full border">
-                        <SigilIcon id={sig} className="size-4" />
-                      </span>
-                    ))}
-                    {!fits && <span className="ml-1 text-muted-foreground">needs {g.circle.length} sockets</span>}
-                  </div>
+                  {!fits && <p className="text-muted-foreground">Needs {g.circle.length} sockets</p>}
                 </div>
+                <MiniRing circle={g.circle} />
               </div>
             );
           })}
