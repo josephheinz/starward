@@ -275,7 +275,10 @@ function GodIcon({ id, className }: { id: GodId; className?: string }) {
 
 /** effects of a god while bound (0) or once enshrined (1) */
 const godText = (g: GodDef, i: 0 | 1) =>
-  Object.entries(g.effects).map(([e, v]) => `${EFFECT_TEXT[e as keyof typeof EFFECT_TEXT]} ${multText(v[i])}`).join(", ");
+  [
+    ...Object.entries(g.effects).map(([e, v]) => `${EFFECT_TEXT[e as keyof typeof EFFECT_TEXT]} ${multText(v[i])}`),
+    ...(g.amp ? [`every other god's effects ${multText(g.amp[i])}`] : []),
+  ].join(", ");
 
 function CallsGod({ state, circle }: { state: GameState; circle: (SigilId | null)[] }) {
   const g = godFor(circle);

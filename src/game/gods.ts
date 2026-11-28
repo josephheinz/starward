@@ -3,7 +3,7 @@ import type { Effect, SigilId } from "./sleeper";
 
 export type GodId =
   | "furnace" | "oth" | "nyl" | "sathroch" | "unborn" | "gharn" | "ilun" | "hush"
-  | "vey" | "kharvessa" | "finger" | "asheth" | "qor" | "twins" | "crown";
+  | "vey" | "kharvessa" | "finger" | "asheth" | "qor" | "twins" | "crown" | "azhum";
 
 export type GodDef = {
   id: GodId;
@@ -13,6 +13,8 @@ export type GodDef = {
   /** effect -> [while bound, once enshrined] */
   effects: Partial<Record<Effect, [number, number]>>;
   lore: string;
+  /** every other god's effects ×this [while bound, once enshrined] */
+  amp?: [number, number];
 };
 
 export const SHRINE_MAX = 5;
@@ -33,6 +35,7 @@ export const GODS: GodDef[] = [
   { id: "qor", name: "Qor of Many Pockets", circle: ["hand", "eye", "key", "blade"], effects: { sigils: [3, 5], loot: [3, 5] }, lore: "Qor has taken something from everyone. Usually they never notice." },
   { id: "twins", name: "The Twins Who Share a Name", circle: ["mouth", "bell", "salt", "hand", "mouth", "bell"], effects: { energy: [20, 400], matter: [20, 400] }, lore: "Speak the name once and both of them turn around." },
   { id: "crown", name: "The Hollow Crown", circle: ["thorn", "salt", "key", "bell", "hand", "eye"], effects: { cooldown: [0.5, 0.25], calm: [3, 10] }, lore: "It rules nothing, and is quite content with that." },
+  { id: "azhum", name: "Azh-Ummar, Who Dreams the Gods", circle: ["eye", "thorn", "mouth", "thorn", "eye"], effects: {}, amp: [2, 5], lore: "The other gods are only its dreams, and it is dreaming harder." },
 ];
 export const GOD_MAP = Object.fromEntries(GODS.map((g) => [g.id, g])) as Record<GodId, GodDef>;
 
@@ -60,8 +63,11 @@ export const PERKS = [
 
 /** product of the bound god and every enshrined god for one effect */
 export function godMult(vow: GodId | null, shrine: GodId[], e: Effect) {
+  // Azh-Ummar strengthens every other god: boosts grow, reductions shrink
+  const k = (vow ? GOD_MAP[vow].amp?.[0] ?? 1 : 1) * shrine.reduce((a, id) => a * (GOD_MAP[id].amp?.[1] ?? 1), 1);
+  const amp = (v: number | undefined) => (v === undefined ? 1 : v >= 1 ? v * k : v / k);
   let m = PANTHEON.includes(e) ? PANTHEON_MULT ** shrine.length : 1;
-  if (vow) m *= GOD_MAP[vow].effects[e]?.[0] ?? 1;
-  for (const id of shrine) m *= GOD_MAP[id].effects[e]?.[1] ?? 1;
+  if (vow) m *= amp(GOD_MAP[vow].effects[e]?.[0]);
+  for (const id of shrine) m *= amp(GOD_MAP[id].effects[e]?.[1]);
   return m;
 }

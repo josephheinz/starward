@@ -2,7 +2,7 @@
 import type { IconType } from "react-icons";
 import {
   GiAllSeeingEye, GiAnvilImpact, GiAssassinPocket, GiBarbedSun, GiBlackHoleBolas, GiBloodySword, GiBookAura, GiCrownedSkull,
-  GiCyclops, GiEvilHand, GiEvilMoon, GiGalaxy, GiHourglass, GiKey, GiKrakenTentacle, GiLampreyMouth, GiPlanetCore, GiPointing,
+  GiCyclops, GiEvilHand, GiEvilMoon, GiFloatingTentacles, GiGalaxy, GiHourglass, GiKey, GiKrakenTentacle, GiLampreyMouth, GiPlanetCore, GiPointing,
   GiRingingBell, GiSaltShaker, GiSharpLips, GiThornyVine, GiTwinShell,
 } from "react-icons/gi";
 import type { GodId } from "@/game/gods";
@@ -15,7 +15,7 @@ export const SIGIL_ICON: Record<SigilId, IconType> = {
 export const GOD_ICON: Record<GodId, IconType> = {
   furnace: GiBarbedSun, oth: GiPlanetCore, nyl: GiEvilMoon, sathroch: GiBlackHoleBolas, unborn: GiGalaxy, gharn: GiAnvilImpact,
   ilun: GiBookAura, hush: GiLampreyMouth, vey: GiHourglass, kharvessa: GiKrakenTentacle, finger: GiPointing, asheth: GiCyclops,
-  qor: GiAssassinPocket, twins: GiTwinShell, crown: GiCrownedSkull,
+  qor: GiAssassinPocket, twins: GiTwinShell, crown: GiCrownedSkull, azhum: GiFloatingTentacles,
 };
 
 export const ICON_CREDIT = "Icons by Lorc, Delapouite and contributors at game-icons.net (CC BY 3.0)";
