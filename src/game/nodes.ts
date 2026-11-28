@@ -1,4 +1,4 @@
-export type Currency = "energy" | "matter" | "dark" | "entropy" | "alloys" | "science" | "legacy";
+export type Currency = "energy" | "matter" | "dark" | "entropy" | "alloys" | "science" | "legacy" | "aether";
 
 export const CURRENCY_NAME: Record<Currency, string> = {
   energy: "energy",
@@ -8,10 +8,11 @@ export const CURRENCY_NAME: Record<Currency, string> = {
   alloys: "alloys",
   science: "science",
   legacy: "legacy",
+  aether: "aether",
 };
 
-/** which reset clears a node: run on Supernova, dark on Black Hole, civ on Ascension; entropy and legacy never */
-export type Layer = "run" | "dark" | "entropy" | "civ" | "legacy";
+/** which reset clears a node: run on Supernova, dark on Black Hole, entropy (multi-level ones) on Big Bang, civ on Ascension; legacy and aether never */
+export type Layer = "run" | "dark" | "entropy" | "civ" | "legacy" | "aether";
 
 export type NodeDef = {
   id: string;
@@ -55,12 +56,16 @@ const DEFS: Def[] = [
   { id: "magnetar", name: "Magnetar", desc: "Energy/s ×1.5", currency: "energy", baseCost: 5e4, growth: 8, max: 30, requires: ["fusion"], x: 0, y: 4 },
   { id: "pulsar", name: "Pulsar", desc: "+250 energy/s", currency: "energy", baseCost: 2e5, growth: 1.18, max: 200, requires: ["magnetar"], x: 0, y: 5 },
 
+  { id: "neutron", name: "Neutron Star", desc: "+5K energy/s", currency: "energy", baseCost: 1e7, growth: 1.2, max: 150, requires: ["magnetar"], x: 1, y: 5 },
+
   // matter
   { id: "accretion", name: "Accretion", desc: "Gather matter: +0.5/s", currency: "energy", baseCost: 250, growth: 1, max: 1, requires: ["ignition"], x: 2, y: 2 },
   { id: "miner", name: "Asteroid Miner", desc: "+1 matter/s", currency: "matter", baseCost: 10, growth: 1.17, max: 200, requires: ["accretion"], x: 2, y: 3 },
   { id: "well", name: "Gravity Well", desc: "Energy/s ×(1 + 0.25·log₁₀ matter)", currency: "matter", baseCost: 100, growth: 4, max: 20, requires: ["miner"], x: 1, y: 4 },
   { id: "comet", name: "Comet Harvest", desc: "Matter/s ×1.6", currency: "matter", baseCost: 400, growth: 8, max: 25, requires: ["miner"], x: 2, y: 4 },
   { id: "exotic", name: "Exotic Matter", desc: "Energy/s ×1.6", currency: "matter", baseCost: 2e4, growth: 12, max: 25, requires: ["comet"], x: 2, y: 5 },
+
+  { id: "strange", name: "Strange Matter", desc: "Matter/s ×1.5", currency: "matter", baseCost: 1e5, growth: 12, max: 15, requires: ["exotic"], x: 3, y: 6 },
 
   // fleet
   { id: "hangar", name: "Hangar", desc: "Unlocks your fleet and sectors", currency: "energy", baseCost: 1e4, growth: 1, max: 1, requires: ["miner"], x: 4, y: 4 },
@@ -84,6 +89,8 @@ const DEFS: Def[] = [
   { id: "autopilot", name: "Autopilot", desc: "Auto-tap once more per second", currency: "dark", baseCost: 3, growth: 1.9, max: 20, requires: ["remnant"], x: 1, y: 8, layer: "dark" },
   { id: "darkflow", name: "Dark Flow", desc: "Matter/s ×1.5", currency: "dark", baseCost: 5, growth: 4, max: 40, requires: ["darkenergy"], x: -2, y: 9, layer: "dark" },
   { id: "darkreactor", name: "Dark Reactor", desc: "+3 research power", currency: "dark", baseCost: 4, growth: 2, max: 30, requires: ["darkenergy"], x: -1, y: 9, layer: "dark" },
+  { id: "halo", name: "Dark Halo", desc: "All energy ×1.3", currency: "dark", baseCost: 8, growth: 6, max: 15, requires: ["autopilot"], x: 1, y: 9, layer: "dark" },
+  { id: "voidengine", name: "Void Engine", desc: "Dark matter from Supernova ×1.15", currency: "dark", baseCost: 20, growth: 8, max: 10, requires: ["halo"], x: 1, y: 10, layer: "dark" },
   { id: "echo", name: "Echo", desc: "Dark matter from Supernova ×1.2", currency: "dark", baseCost: 5, growth: 6, max: 25, requires: ["darkenergy", "autopilot"], x: 0, y: 9, layer: "dark" },
   { id: "afterglow", name: "Afterglow", desc: "Dark matter's energy bonus grows faster", currency: "dark", baseCost: 50, growth: 8, max: 5, requires: ["autopilot"], x: 2, y: 9, layer: "dark" },
   { id: "armada", name: "Dark Armada", desc: "Fleet attack and hull ×1.4", currency: "dark", baseCost: 25, growth: 5, max: 30, requires: ["autopilot"], x: 3, y: 9, layer: "dark" },
@@ -94,6 +101,7 @@ const DEFS: Def[] = [
   // automation
   { id: "autobuy", name: "Autobuyer", desc: "Buys normal upgrades for you (not choices)", currency: "dark", baseCost: 30, growth: 1, max: 1, requires: ["autopilot"], x: 4, y: 9, layer: "dark" },
   { id: "autonova", name: "Auto-Supernova", desc: "Goes Supernova at the threshold you set", currency: "dark", baseCost: 60, growth: 1, max: 1, requires: ["autobuy"], x: 4, y: 10, layer: "dark" },
+  { id: "seepage", name: "Dark Seepage", desc: "Each second, gain 0.2% of your pending Supernova dark matter without resetting", currency: "dark", baseCost: 50, growth: 4, max: 10, requires: ["autobuy"], x: 5, y: 10, layer: "dark" },
   { id: "autolab", name: "Auto-Research", desc: "Assigns free research power", currency: "dark", baseCost: 20, growth: 1, max: 1, requires: ["darkflow"], x: -3, y: 10, layer: "dark" },
 
   // black hole
@@ -107,6 +115,9 @@ const DEFS: Def[] = [
   { id: "spaghetti", name: "Tidal Forces", desc: "Fleet attack and hull ×1.5", currency: "entropy", baseCost: 2, growth: 3, max: 15, requires: ["secondlaw"], x: 1, y: 12, layer: "entropy" },
   { id: "primordial", name: "Primordial", desc: "Research levels survive Supernova", currency: "entropy", baseCost: 5, growth: 1, max: 1, requires: ["secondlaw"], x: 2, y: 12, layer: "entropy" },
   { id: "stellarforge", name: "Stellar Forge", desc: "Gear level cap +2", currency: "entropy", baseCost: 3, growth: 3, max: 5, requires: ["spaghetti"], x: 1, y: 13, layer: "entropy" },
+  { id: "evaporation", name: "Hawking Evaporation", desc: "Each second, gain 0.2% of your pending Black Hole entropy without resetting", currency: "entropy", baseCost: 10, growth: 4, max: 10, requires: ["wormhole"], x: 0, y: 14, layer: "entropy" },
+  { id: "bloom", name: "Hawking Bloom", desc: "Entropy from Black Hole ×1.2", currency: "entropy", baseCost: 5, growth: 5, max: 10, requires: ["hawking"], x: -1, y: 13, layer: "entropy" },
+  { id: "egg", name: "Cosmic Egg", desc: "Unlocks the Big Bang: start a new universe for aether", currency: "entropy", baseCost: 1e5, growth: 1, max: 1, requires: ["evaporation"], x: 0, y: 15, layer: "entropy" },
   { id: "starcharts", name: "Star Charts", desc: "Unlocks the star map: scan systems, found colonies, build a civilization", currency: "entropy", baseCost: 2, growth: 1, max: 1, requires: ["inflation"], x: -2, y: 13, layer: "entropy" },
 
   { id: "autohole", name: "Auto-Black Hole", desc: "Collapses into a Black Hole at the threshold you set", currency: "entropy", baseCost: 5, growth: 1, max: 1, requires: ["primordial"], x: 3, y: 13, layer: "entropy" },
@@ -139,6 +150,19 @@ const DEFS: Def[] = [
   { id: "imperial", name: "Imperial Memory", desc: "Each colony's energy and matter bonus +10%", currency: "legacy", baseCost: 3, growth: 2.5, max: 20, requires: ["elder"], x: -1, y: 18, layer: "legacy" },
   { id: "charter", name: "Wide Charter", desc: "+1 policy slot", currency: "legacy", baseCost: 5, growth: 4, max: 2, requires: ["ancestral"], x: 0, y: 18, layer: "legacy" },
   { id: "routes", name: "Old Routes", desc: "Colony ships cost ×0.7", currency: "legacy", baseCost: 2, growth: 3, max: 10, requires: ["swift"], x: 1, y: 18, layer: "legacy" },
+  // aether (never resets): reality, bent
+  { id: "firstlight", name: "First Light", desc: "Each universe starts with Second Law and 1K entropy", currency: "aether", baseCost: 1, growth: 1, max: 1, requires: [], x: 3, y: 17, layer: "aether" },
+  { id: "observer", name: "The Observer", desc: "Time away counts ×2", currency: "aether", baseCost: 1, growth: 3, max: 5, requires: ["firstlight"], x: 3, y: 18, layer: "aether" },
+  { id: "dreaming", name: "Lucid Dream", desc: "Offline cap +4h", currency: "aether", baseCost: 1, growth: 2, max: 10, requires: ["firstlight"], x: 4, y: 18, layer: "aether" },
+  { id: "manyworlds", name: "Many Worlds", desc: "Dark matter from Supernova ×1.5", currency: "aether", baseCost: 2, growth: 3, max: 10, requires: ["firstlight"], x: 5, y: 18, layer: "aether" },
+  { id: "arrow", name: "Reversed Arrow", desc: "Entropy from Black Hole ×1.3", currency: "aether", baseCost: 2, growth: 3, max: 10, requires: ["firstlight"], x: 6, y: 18, layer: "aether" },
+  { id: "mastery", name: "Mastery: Stars", desc: "Normal upgrade caps ×1.5", currency: "aether", baseCost: 3, growth: 4, max: 4, requires: ["observer"], x: 3, y: 19, layer: "aether" },
+  { id: "masteryvoid", name: "Mastery: Void", desc: "Dark upgrade caps ×1.5", currency: "aether", baseCost: 4, growth: 4, max: 4, requires: ["dreaming"], x: 4, y: 19, layer: "aether" },
+  { id: "masterychaos", name: "Mastery: Chaos", desc: "Entropy upgrade caps ×1.5", currency: "aether", baseCost: 5, growth: 4, max: 4, requires: ["manyworlds"], x: 5, y: 19, layer: "aether" },
+  { id: "forgetting", name: "Sweet Forgetting", desc: "Supernova keeps 10% of normal upgrade levels", currency: "aether", baseCost: 4, growth: 3, max: 5, requires: ["mastery"], x: 3, y: 20, layer: "aether" },
+  { id: "tenth", name: "The Tenth Dimension", desc: "Energy/s ^1.02", currency: "aether", baseCost: 10, growth: 5, max: 5, requires: ["masteryvoid"], x: 4, y: 20, layer: "aether" },
+  { id: "simulation", name: "The Simulation Notices You", desc: "Everything +0.1% per upgrade level you own", currency: "aether", baseCost: 8, growth: 4, max: 5, requires: ["masterychaos"], x: 5, y: 20, layer: "aether" },
+
   { id: "wormhole", name: "Wormhole", desc: "Gear and sector progress survive Black Hole", currency: "entropy", baseCost: 10, growth: 1, max: 1, requires: ["dilation"], x: 0, y: 13, layer: "entropy" },
 ];
 

@@ -5,7 +5,7 @@ import { Maximize, Minus, Plus, RotateCcw } from "lucide-react";
 import { CURRENCY_NAME, NODES, NODE_MAP, type Currency, type NodeDef } from "@/game/nodes";
 import {
   BAL, allocate, applyTap, autoEquip, blackHole, devMaxAll, forge, forgeAll, buy, canBuy, cost, darkGain, equip, fmt, isHinted, isUnlocked, load, lv,
-  newGame, save, scan, colonize, startBuild, civUnlocked, demolish, studyAnomaly, isExcluded, setAuto, startChallenge, abandonChallenge, CHALLENGES, queueTech, unqueueTech, togglePolicy, ascend, legacyGain, setShip, setZone, entropyGain, unequip, stats, supernova, tick, wipe, type GameState,
+  newGame, save, scan, colonize, startBuild, civUnlocked, demolish, studyAnomaly, maxLv, aetherGain, bigBang, BANG_BASE, isExcluded, setAuto, startChallenge, abandonChallenge, CHALLENGES, queueTech, unqueueTech, togglePolicy, ascend, legacyGain, setShip, setZone, entropyGain, unequip, stats, supernova, tick, wipe, type GameState,
 } from "@/game/engine";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -42,13 +42,14 @@ const FLEET_AT: Pt = { left: pos({ x: 5.7, y: 0 }).left, top: pos({ x: 0, y: 4 }
 const STAR_RIGHT = pos({ x: -4.3, y: 0 }).left;
 const STAR_TOP = pos({ x: 0, y: 16.5 }).top;
 const LEGACY_POS = pos({ x: 2, y: 16 });
+const AETHER_POS = pos({ x: 1, y: 15 });
 // automation and challenge panels stack right of the dark and entropy layers
 const META_AT: Pt = { left: pos({ x: 5.6, y: 0 }).left, top: pos({ x: 0, y: 14.4 }).top };
 const FLEET_STACK_W = GEAR_W + PANEL_W + 24;
 
 // one accent per currency, used sparingly
-const DOT: Record<Currency, string> = { energy: "bg-amber-300", matter: "bg-sky-400", dark: "bg-violet-400", entropy: "bg-rose-400", alloys: "bg-orange-300", science: "bg-teal-300", legacy: "bg-yellow-100" };
-const LINE: Record<Currency, string> = { energy: "#fcd34d", matter: "#38bdf8", dark: "#a78bfa", entropy: "#fb7185", alloys: "#fdba74", science: "#5eead4", legacy: "#fef9c3" };
+const DOT: Record<Currency, string> = { energy: "bg-amber-300", matter: "bg-sky-400", dark: "bg-violet-400", entropy: "bg-rose-400", alloys: "bg-orange-300", science: "bg-teal-300", legacy: "bg-yellow-100", aether: "bg-fuchsia-200" };
+const LINE: Record<Currency, string> = { energy: "#fcd34d", matter: "#38bdf8", dark: "#a78bfa", entropy: "#fb7185", alloys: "#fdba74", science: "#5eead4", legacy: "#fef9c3", aether: "#f5d0fe" };
 const RING: Record<Currency, string> = {
   energy: "border-amber-300/60 shadow-[0_0_40px_-8px] shadow-amber-300/50",
   matter: "border-sky-400/60 shadow-[0_0_32px_-8px] shadow-sky-400/50",
@@ -57,6 +58,7 @@ const RING: Record<Currency, string> = {
   alloys: "border-orange-300/60 shadow-[0_0_32px_-8px] shadow-orange-300/50",
   science: "border-teal-300/60 shadow-[0_0_32px_-8px] shadow-teal-300/50",
   legacy: "border-yellow-100/70 shadow-[0_0_40px_-8px] shadow-yellow-100/60",
+  aether: "border-fuchsia-200/70 shadow-[0_0_48px_-6px] shadow-fuchsia-300/60",
 };
 
 // core near the bottom center at 100%
@@ -163,6 +165,11 @@ export default function Game() {
       need: `Needs ${fmt(BAL.darkBase)} energy earned this run.`,
       resets: "Energy, matter, research and normal upgrades reset. Dark matter, dark and entropy upgrades, gear and sectors stay.",
     },
+    egg: {
+      label: "Big Bang", gain: aetherGain(state), currency: "aether", run: bigBang,
+      need: `Needs ${fmt(BANG_BASE)} entropy earned this universe.`,
+      resets: "Run, dark and entropy progress reset (one-time entropy unlocks stay). Civilization, legacy, aether, gear and sectors stay.",
+    },
     horizon: {
       label: "Black Hole", gain: entropy, currency: "entropy", run: blackHole,
       need: `Needs ${fmt(BAL.entropyBase)} dark matter earned this cycle.`,
@@ -180,6 +187,7 @@ export default function Game() {
   const hasLab = lv(state, "lab") > 0;
   const hasFleet = lv(state, "hangar") > 0;
   const hasCiv = civUnlocked(state);
+  const hasAether = lv(state, "egg") > 0 || state.aetherTotal > 0;
   const hasAuto = ["autobuy", "autolab", "autonova", "autohole", "autoforge"].some((id) => lv(state, id) > 0);
   const hasTrials = lv(state, "trials") > 0;
   const hasLegacy = state.legacyTotal > 0 || legacy > 0;
@@ -202,6 +210,7 @@ export default function Game() {
     ...(hasLab ? [RESEARCH_AT, { left: RESEARCH_AT.left + PANEL_W, top: RESEARCH_AT.top + 420 }] : []),
     ...(hasCiv ? [POLICY_AT, { left: STAR_RIGHT, top: STAR_AT.top + sm.h }, { left: TECH_AT.left, top: TECH_AT.top - 480 }] : []),
     ...(hasLegacy ? [LEGACY_POS] : []),
+    ...(hasAether ? [AETHER_POS, pos({ x: 6, y: 20 })] : []),
     ...(hasAuto || hasTrials ? [META_AT, { left: META_AT.left + 300, top: META_AT.top + 800 }] : []),
     ...(hasFleet ? [FLEET_AT, { left: FLEET_AT.left + FLEET_STACK_W, top: FLEET_AT.top + 1000 }] : []),
   ];
@@ -231,6 +240,9 @@ export default function Game() {
           {hasLab && link(straight(pos(NODE_MAP.lab), { left: RESEARCH_AT.left + PANEL_W, top: pos(NODE_MAP.lab).top }), "energy", 2)}
           {hasCiv && link(straight(pos(NODE_MAP.starcharts), { left: STAR_RIGHT, top: pos(NODE_MAP.starcharts).top }), "alloys", 2)}
           {hasLegacy && link(straight(pos(NODE_MAP.heritage), LEGACY_POS), "legacy")}
+          {hasAether && link(straight(pos(NODE_MAP.egg), AETHER_POS), "aether")}
+          {state.aetherTotal > 0 &&
+            link(`M${AETHER_POS.left},${AETHER_POS.top} H${pos(NODE_MAP.firstlight).left} V${pos(NODE_MAP.firstlight).top}`, "aether")}
           {hasFleet && link(straight(pos(NODE_MAP.hangar), { left: FLEET_AT.left, top: pos(NODE_MAP.hangar).top }), "matter", 2)}
           {visible.flatMap((n) =>
             n.requires
@@ -311,6 +323,11 @@ export default function Game() {
             )}
           </div>
         )}
+        {hasAether && (
+          <Resource at={AETHER_POS} size={RES} currency="aether" value={state.aether}>
+            {aetherGain(state) > 0 && <span className="text-[10px] text-muted-foreground">bang +{fmt(aetherGain(state))}</span>}
+          </Resource>
+        )}
         {hasLegacy && (
           <Resource at={LEGACY_POS} size={RES} currency="legacy" value={state.legacy}>
             {legacy > 0 && <span className="text-[10px] text-muted-foreground">ascend +{fmt(legacy)}</span>}
@@ -365,9 +382,9 @@ export default function Game() {
                 unlocked && (
                   <>
                     <span className="font-mono text-[10px] text-muted-foreground">
-                      {level >= n.max ? "max" : fmt(cost(n, level))}
+                      {level >= maxLv(state, n) ? "max" : fmt(cost(n, level))}
                     </span>
-                    <Progress value={(level / n.max) * 100} className="w-11" />
+                    <Progress value={(level / maxLv(state, n)) * 100} className="w-11" />
                   </>
                 )
               )}
@@ -401,12 +418,12 @@ export default function Game() {
                         : `Requires ${hov.requires.map((r) => NODE_MAP[r].name).join(" + ")}`}
               </CardDescription>
               <CardAction>
-                <Badge variant="secondary" className="font-mono">{lv(state, hov.id)}/{hov.max}</Badge>
+                <Badge variant="secondary" className="font-mono">{lv(state, hov.id)}/{maxLv(state, hov)}</Badge>
               </CardAction>
-              {isUnlocked(state, hov) && !prestigeOf(hov) && lv(state, hov.id) < hov.max && (
+              {isUnlocked(state, hov) && !prestigeOf(hov) && lv(state, hov.id) < maxLv(state, hov) && (
                 <p className="col-span-full font-mono text-xs text-muted-foreground">
                   {fmt(cost(hov, lv(state, hov.id)))} {CURRENCY_NAME[hov.currency]}
-                  {hov.max > 1 && " · shift-click buys max"}
+                  {maxLv(state, hov) > 1 && " · shift-click buys max"}
                 </p>
               )}
             </CardHeader>

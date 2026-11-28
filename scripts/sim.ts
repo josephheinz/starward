@@ -7,7 +7,7 @@ import { TECHS, type PolicyId } from "../src/game/tech";
 import {
   allocate, applyTap, autoEquip, blackHole, forgeAll, buy, canBuy, cost, darkGain, labUnlocked, lv, newGame, setShip, setZone, shipUnlocked,
   entropyGain, stats, galaxy, civUnlocked, sysState, slotCount, canScan, scan, canColonize, colonize, canBuild, startBuild, civStats,
-  buildable, canQueue, queueTech, canStudy, studyAnomaly, togglePolicy, policySlots, legacyGain, ascend, hasTech, wonderBuilt, demolish, supernova, tick, type GameState,
+  buildable, canQueue, maxLv, aetherGain, bigBang, queueTech, canStudy, studyAnomaly, togglePolicy, policySlots, legacyGain, ascend, hasTech, wonderBuilt, demolish, supernova, tick, type GameState,
 } from "../src/game/engine";
 
 const HOURS = Number(process.argv[2] ?? 24);
@@ -123,6 +123,15 @@ for (let t = 0; t < HOURS * 3600; t += DT) {
     if (s.fleet.zone !== z) s = setZone(s, z);
   }
 
+  for (const id of process.env.NOBANG ? [] : ["egg"]) {
+    const n = NODES.find((x) => x.id === id)!;
+    if (!lv(s, id) && canBuy(s, n)) s = buy(s, id);
+  }
+  const ag = aetherGain(s);
+  if (ag >= 1 && ag >= 0.5 * s.aetherTotal) {
+    mark(t, `bang${s.bangs + 1}`, `BIG BANG #${s.bangs + 1}: +${ag} aether (total ${s.aetherTotal + ag})`);
+    s = bigBang(s);
+  }
   if (legacyGain(s) > 0) {
     mark(t, `asc${s.ascensions + 1}`, `ASCENSION #${s.ascensions + 1}: +${legacyGain(s)} legacy`);
     s = ascend(s);
@@ -153,14 +162,14 @@ for (let t = 0; t < HOURS * 3600; t += DT) {
   for (const tch of TECHS) if (hasTech(s, tch.id)) mark(t, `tech-${tch.id}`, `tech: ${tch.name}`);
   for (const w of WONDERS) if (wonderBuilt(s, w)) mark(t, `w-${w}`, `WONDER: ${w}`);
   for (let i = 1; i < ZONES.length; i++) if (s.fleet.maxZone >= i) mark(t, `zone${i}`, `sector ${i + 1} unlocked`);
-  for (const layer of ["run", "dark", "entropy", "civ", "legacy"] as const) {
+  for (const layer of ["run", "dark", "entropy", "civ", "legacy", "aether"] as const) {
     const ns = NODES.filter((n) => n.layer === layer);
-    if (ns.every((n) => lv(s, n.id) >= n.max)) mark(t, `max-${layer}`, `all ${layer} nodes maxed`);
+    if (ns.every((n) => lv(s, n.id) >= maxLv(s, n))) mark(t, `max-${layer}`, `all ${layer} nodes maxed`);
   }
   if (t % 3600 === 0 && t > 0) {
-    const maxed = NODES.filter((n) => lv(s, n.id) >= n.max).length;
+    const maxed = NODES.filter((n) => lv(s, n.id) >= maxLv(s, n)).length;
     console.log(
-      `${fmtT(t).padStart(7)}  · e/s ${stats(s).energyPerSec.toExponential(1)}  dark ${s.darkTotal}  entropy ${s.entropyTotal}  ` +
+      `${fmtT(t).padStart(7)}  · e/s ${stats(s).energyPerSec.toExponential(1)}  darkT ${s.darkTotal.toExponential(1)}  entT ${s.entropyTotal.toExponential(1)}  aeT ${s.aetherTotal}  ` +
         `col ${civStats(s).colonies} al ${s.alloys.toExponential(1)} sci ${s.science.toExponential(1)} ${JSON.stringify(Object.fromEntries(Object.entries(s.civ.res).map(([k, v]) => [k[0], Math.round(v)])))}  zone ${s.fleet.maxZone + 1}  novas +${novasThisLog}  maxed ${maxed}/${NODES.length}`,
     );
     novasThisLog = 0;
