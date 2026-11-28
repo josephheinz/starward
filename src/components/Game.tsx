@@ -73,6 +73,11 @@ const redact = (text: string, tier: number) =>
 // one accent per currency, used sparingly
 const DOT: Record<Currency, string> = { energy: "bg-amber-300", matter: "bg-sky-400", dark: "bg-violet-400", entropy: "bg-rose-400", alloys: "bg-orange-300", science: "bg-teal-300", legacy: "bg-yellow-100", aether: "bg-fuchsia-200", whispers: "bg-lime-300" };
 const LINE: Record<Currency, string> = { energy: "#fcd34d", matter: "#38bdf8", dark: "#a78bfa", entropy: "#fb7185", alloys: "#fdba74", science: "#5eead4", legacy: "#fef9c3", aether: "#f5d0fe", whispers: "#bef264" };
+const TINT: Record<Currency, string> = {
+  energy: "text-amber-300", matter: "text-sky-400", dark: "text-violet-400", entropy: "text-rose-400", alloys: "text-orange-300",
+  science: "text-teal-300", legacy: "text-yellow-100", aether: "text-fuchsia-200", whispers: "text-lime-300",
+};
+
 const RING: Record<Currency, string> = {
   energy: "border-amber-300/60 outline-solid outline-4 outline-offset-0 outline-amber-300/30",
   matter: "border-sky-400/60 outline-solid outline-4 outline-offset-0 outline-sky-400/30",
@@ -359,13 +364,13 @@ export default function Game() {
         {hasDark && (
           <Resource
             at={DARK_POS} size={RES} currency="dark" value={state.dark}
-            tip={[`All energy ×${fmt(st.darkBonus)}`, `Supernova: +${fmt(dark)}`]}
+            tip={[["All energy", `×${fmt(st.darkBonus)}`], ["Next Supernova", `+${fmt(dark)}`]]}
           />
         )}
         {hasEntropy && (
           <Resource
             at={ENTROPY_POS} size={RES} currency="entropy" value={state.entropy}
-            tip={[`Dark matter from Supernova ×${fmt(entropyPull(state))}`, `Black Hole: +${fmt(entropy)}`]}
+            tip={[["Dark matter from Supernova", `×${fmt(entropyPull(state))}`], ["Next Black Hole", `+${fmt(entropy)}`]]}
           />
         )}
 
@@ -410,10 +415,10 @@ export default function Game() {
           </div>
         )}
         {hasAether && (
-          <Resource at={AETHER_POS} size={RES} currency="aether" value={state.aether} tip={[`Big Bang: +${fmt(aetherGain(state))}`]} />
+          <Resource at={AETHER_POS} size={RES} currency="aether" value={state.aether} tip={[["Next Big Bang", `+${fmt(aetherGain(state))}`]]} />
         )}
         {hasLegacy && (
-          <Resource at={LEGACY_POS} size={RES} currency="legacy" value={state.legacy} tip={[`Ascension: +${fmt(legacy)}`]} />
+          <Resource at={LEGACY_POS} size={RES} currency="legacy" value={state.legacy} tip={[["Next Ascension", `+${fmt(legacy)}`]]} />
         )}
         {hasSleeper && (
           <Resource at={WHISPER_POS} size={RES} currency="whispers" value={state.whispers} />
@@ -646,8 +651,8 @@ export default function Game() {
 function Resource({
   at, size, currency, value, rate, onClick, tip, children,
 }: {
-  /** lines shown on hover */
-  tip?: string[];
+  /** [label, value] rows shown on hover */
+  tip?: [string, string][];
   at: Pt;
   size: number;
   currency: Currency;
@@ -674,10 +679,15 @@ function Resource({
       </span>
       {children}
       {tip && (
-        <span className="pointer-events-none absolute bottom-full left-1/2 z-20 mb-2 hidden w-max -translate-x-1/2 flex-col rounded-lg border bg-popover px-2.5 py-1.5 font-sans text-xs text-popover-foreground shadow-md group-hover:flex">
-          {tip.map((t) => (
-            <span key={t}>{t}</span>
+        <span className="pointer-events-none absolute bottom-full left-1/2 z-20 mb-3 hidden w-max min-w-48 -translate-x-1/2 flex-col gap-1.5 rounded-xl border bg-popover/95 p-3 text-xs text-popover-foreground shadow-xl backdrop-blur-sm group-hover:flex">
+          <span className={cn("font-sans text-[10px] font-semibold tracking-wider uppercase", TINT[currency])}>{CURRENCY_NAME[currency]}</span>
+          {tip.map(([label, value]) => (
+            <span key={label} className="flex items-baseline justify-between gap-6">
+              <span className="font-sans text-muted-foreground">{label}</span>
+              <span className="font-mono font-medium">{value}</span>
+            </span>
           ))}
+          <span className="absolute top-full left-1/2 size-2.5 -translate-x-1/2 -translate-y-1/2 rotate-45 border-r border-b bg-popover" />
         </span>
       )}
     </Tag>
