@@ -7,7 +7,7 @@ import { Eye, Maximize, Minus, Plus, RotateCcw } from "lucide-react";
 import { CURRENCY_NAME, NODES, NODE_MAP, type Currency, type NodeDef } from "@/game/nodes";
 import {
   BAL, allocate, applyTap, autoEquip, blackHole, devMaxAll, forge, forgeAll, buy, canBuy, cost, darkGain, equip, fmt, isHinted, isUnlocked, load, lv,
-  newGame, save, takeAway, type Away, scan, colonize, startBuild, civUnlocked, demolish, studyAnomaly, maxLv, aetherGain, bigBang, BANG_BASE, isExcluded, setAuto, startChallenge, abandonChallenge, CHALLENGES, queueTech, unqueueTech, togglePolicy, ascend, legacyGain, setShip, setZone, entropyGain, unequip, stats, supernova, tick, wipe, type GameState,
+  newGame, save, takeAway, type Away, scan, colonize, startBuild, civUnlocked, demolish, studyAnomaly, maxLv, aetherGain, bigBang, BANG_MIN, isExcluded, setAuto, startChallenge, abandonChallenge, CHALLENGES, queueTech, unqueueTech, togglePolicy, ascend, legacyGain, setShip, setZone, entropyGain, unequip, stats, supernova, tick, wipe, type GameState,
 } from "@/game/engine";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -242,7 +242,7 @@ export default function Game() {
     },
     egg: {
       label: "Big Bang", gain: aetherGain(state), currency: "aether", run: bigBang,
-      need: `Needs ${fmt(BANG_BASE)} entropy earned this universe.`,
+      need: `Needs ${fmt(BANG_MIN)} entropy earned this universe.`,
       resets: "Run, dark and entropy progress reset (one-time entropy unlocks stay). Civilization, legacy, aether, gear and sectors stay.",
     },
     horizon: {

@@ -392,8 +392,9 @@ export const overflowed = (s: GameState) =>
 function seep(s: GameState, dt: number): GameState {
   const sd = lv(s, "seepage"), se = lv(s, "evaporation");
   if (!sd && !se) return s;
-  const d = sd ? darkGain(s).mul(0.002 * sd * dt) : D(0);
-  const e = se ? entropyGain(s).mul(0.002 * se * dt) : D(0);
+  const k = 0.002 * dt * 2 ** lv(s, "radiance");
+  const d = sd ? darkGain(s).mul(k * sd) : D(0);
+  const e = se ? entropyGain(s).mul(k * se) : D(0);
   return { ...s, dark: s.dark.add(d), darkTotal: s.darkTotal.add(d), entropy: s.entropy.add(e), entropyTotal: s.entropyTotal.add(e) };
 }
 
@@ -559,9 +560,11 @@ export function blackHole(s: GameState): GameState {
 // ---------- big bang ----------
 
 export const BANG_BASE = 4e6;
+/** entropy total that yields the first aether */
+export const BANG_MIN = BANG_BASE * 0.25 ** (4 / 3);
 export function aetherGain(s: GameState) {
   if (!lv(s, "egg") || s.challenge) return D(0);
-  return s.entropyTotal.div(BANG_BASE).pow(0.35).floor();
+  return s.entropyTotal.div(BANG_BASE).pow(0.75).mul(4).floor();
 }
 
 /** a new universe: run, dark and entropy reset (one-time entropy unlocks stay); civ, legacy, aether, gear and sectors stay */

@@ -125,11 +125,11 @@ export const itemStat = (id: string, level: number, stat: Stat) => (ITEM_DEFS[id
 export type Zone = { name: string; enemy: string; hp: number; atk: number; sanity: number; whispers: number; sigils: SigilId[]; drop: number };
 export const ZONES_S: Zone[] = [
   { name: "Waiting Room", enemy: "Queue-Thing", hp: 40, atk: 4, sanity: 0.5, whispers: 2, sigils: ["eye", "salt"], drop: 0.05 },
-  { name: "Archive Stacks", enemy: "Index Moth", hp: 400, atk: 25, sanity: 1, whispers: 8, sigils: ["key", "mouth"], drop: 0.04 },
-  { name: "Static Fields", enemy: "Clerk of Blanks", hp: 4e3, atk: 140, sanity: 2, whispers: 35, sigils: ["bell", "blade"], drop: 0.035 },
-  { name: "Choir Loft", enemy: "Hollow Singer", hp: 4e4, atk: 700, sanity: 3, whispers: 150, sigils: ["hand", "mouth"], drop: 0.03 },
-  { name: "Numberless Hall", enemy: "Door That Watches", hp: 4e5, atk: 3500, sanity: 5, whispers: 700, sigils: ["thorn", "key"], drop: 0.025 },
-  { name: "The Underneath", enemy: "Brother Below", hp: 5e6, atk: 2e4, sanity: 8, whispers: 3500, sigils: ["thorn", "eye", "hand"], drop: 0.02 },
+  { name: "Archive Stacks", enemy: "Index Moth", hp: 1000, atk: 40, sanity: 1, whispers: 10, sigils: ["key", "mouth"], drop: 0.04 },
+  { name: "Static Fields", enemy: "Clerk of Blanks", hp: 3e4, atk: 400, sanity: 2, whispers: 50, sigils: ["bell", "blade"], drop: 0.035 },
+  { name: "Choir Loft", enemy: "Hollow Singer", hp: 1e6, atk: 4000, sanity: 3, whispers: 250, sigils: ["hand", "mouth"], drop: 0.03 },
+  { name: "Numberless Hall", enemy: "Door That Watches", hp: 3e7, atk: 4e4, sanity: 5, whispers: 1250, sigils: ["thorn", "key"], drop: 0.025 },
+  { name: "The Underneath", enemy: "Brother Below", hp: 1e9, atk: 4e5, sanity: 8, whispers: 6000, sigils: ["thorn", "eye", "hand"], drop: 0.02 },
 ];
 export const KILLS_TO_OPEN = 10;
 const zoneItems = (z: number) => ITEMS.filter((i) => i.set === z);
@@ -140,12 +140,12 @@ export type TitanDef = {
   hp: number; atk: number; sanity: number; respawn: number; item?: string; sigils: number;
 };
 export const TITANS: TitanDef[] = [
-  { id: "census", name: "The Census-Taker", gimmick: "Armour grows with every hit you take.", zone: 1, might: 20, hp: 3e3, atk: 30, sanity: 2, respawn: 3600, item: "visage", sigils: 2 },
-  { id: "static", name: "Mother of Static", gimmick: "Silences one rite every 6s.", zone: 2, might: 120, hp: 4e4, atk: 180, sanity: 3, respawn: 7200, item: "censer", sigils: 3 },
-  { id: "redactor", name: "The Redactor", gimmick: "Strikes at your sanity.", zone: 3, might: 600, hp: 5e5, atk: 600, sanity: 12, respawn: 10800, item: "redpen", sigils: 3 },
-  { id: "choirmaster", name: "Hollow Choirmaster", gimmick: "Turns your choir fighters against you.", zone: 4, might: 3000, hp: 6e6, atk: 4000, sanity: 6, respawn: 14400, item: "tome", sigils: 4 },
-  { id: "hand", name: "The Sleeper's Hand", gimmick: "At half HP, hits only sanity.", zone: 6, might: 2e4, hp: 8e7, atk: 3e4, sanity: 10, respawn: 28800, item: "handwrap", sigils: 6 },
-  { id: "sleeper", name: "The Sleeper (dreaming)", gimmick: "Never dies. Damage you deal becomes a permanent whispers bonus.", zone: 6, might: 1e4, hp: Number.MAX_VALUE, atk: 2e4, sanity: 15, respawn: 3600, sigils: 0 },
+  { id: "census", name: "The Census-Taker", gimmick: "Armour grows with every hit you take.", zone: 1, might: 20, hp: 2e4, atk: 100, sanity: 2, respawn: 3600, item: "visage", sigils: 2 },
+  { id: "static", name: "Mother of Static", gimmick: "Silences one rite every 6s.", zone: 2, might: 120, hp: 8e5, atk: 1200, sanity: 3, respawn: 7200, item: "censer", sigils: 3 },
+  { id: "redactor", name: "The Redactor", gimmick: "Strikes at your sanity.", zone: 3, might: 600, hp: 3e7, atk: 1e4, sanity: 12, respawn: 10800, item: "redpen", sigils: 3 },
+  { id: "choirmaster", name: "Hollow Choirmaster", gimmick: "Turns your choir fighters against you.", zone: 4, might: 3000, hp: 1e9, atk: 1e5, sanity: 6, respawn: 14400, item: "tome", sigils: 4 },
+  { id: "hand", name: "The Sleeper's Hand", gimmick: "At half HP, hits only sanity.", zone: 6, might: 2e4, hp: 5e10, atk: 1e6, sanity: 10, respawn: 28800, item: "handwrap", sigils: 6 },
+  { id: "sleeper", name: "The Sleeper (dreaming)", gimmick: "Never dies. Damage you deal becomes a permanent whispers bonus.", zone: 6, might: 1e4, hp: Number.MAX_VALUE, atk: 1e6, sanity: 15, respawn: 3600, sigils: 0 },
 ];
 export const TITAN_MAP = Object.fromEntries(TITANS.map((t) => [t.id, t])) as Record<TitanId, TitanDef>;
 
@@ -302,7 +302,7 @@ export const assigned = (c: Choir) => c.chant + c.watch + c.fight + c.dream;
 export function witness(s: GameState) {
   const set = setBonus(s);
   const choirFight = 1 + 0.08 * s.sleeper.choir.fight * (1 + lv(s, "martyrs"));
-  const resolve = 1.3 ** lv(s, "resolve");
+  const resolve = 1.15 ** lv(s, "resolve");
   const tier = dreadTier(s);
   return {
     might: (5 + gearSum(s, "might") * set) * resolve * choirFight * mult(s, "damage"),
@@ -311,7 +311,7 @@ export function witness(s: GameState) {
     regen: (0.01 + gearSum(s, "regen") / 100) * mult(s, "sanity") ** 0.5,
     sanityRegen: 1 * mult(s, "sanity"),
     find: (1 + gearSum(s, "find") / 100) * mult(s, "loot"),
-    autoMult: 1.5 ** lv(s, "longnight"),
+    autoMult: 1.25 ** lv(s, "longnight"),
     cdMult: mult(s, "cooldown") * (tier >= 2 ? 1.5 : 1),
   };
 }
@@ -321,7 +321,7 @@ export function whisperMult(s: GameState) {
   const d = s.sleeper.descent;
   const eye = 1 + lv(s, "eyecounts");
   return (
-    (1 + gearSum(s, "whispers") / 100) * 1.5 ** lv(s, "hymn") * mult(s, "whispers") * (1 + (s.sleeper.dread / 20) * eye) *
+    (1 + gearSum(s, "whispers") / 100) * 1.25 ** lv(s, "hymn") * mult(s, "whispers") * (1 + (s.sleeper.dread / 100) * eye) *
     (1 + Math.log10(1 + d.sleeperDmg) / 4)
   );
 }
@@ -417,7 +417,7 @@ export function feed(s: GameState, id: string): GameState {
   const n = Math.min(it.copies, ITEM_MAX - it.level);
   return withS(s, { items: { ...s.sleeper.items, [id]: { level: it.level + n, copies: it.copies - n } } });
 }
-export const anointCost = (s: GameState, id: string) => new Decimal(20).mul(Decimal.pow(1.25, s.sleeper.items[id]?.level ?? 0));
+export const anointCost = (s: GameState, id: string) => new Decimal(20).mul(Decimal.pow(1.35, s.sleeper.items[id]?.level ?? 0));
 export function anoint(s: GameState, id: string): GameState {
   const it = s.sleeper.items[id];
   if (!it || it.level >= ITEM_MAX || s.whispers.lt(anointCost(s, id))) return s;

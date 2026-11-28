@@ -6,7 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
-import { fmt, type GameState } from "@/game/engine";
+import { fmt, lv, type GameState } from "@/game/engine";
 import {
   CURSES, EFFECT_TEXT, ITEM_DEFS, ITEM_MAX, ITEMS, KILLS_TO_OPEN, RECORDS, RITES, SIGILS, SIGIL_IDS, SLOTS, SLOT_NAME, STAT_NAME, TIER_NAME,
   TITANS, WATCHERS_MAX, ZONES_S, acolytes, anointCost, assigned, canRitual, choirOpen, dreadTier, enemyOf, itemStat, ministryOpen, pairOf,
@@ -33,7 +33,7 @@ function DreadMeter({ state }: { state: GameState }) {
         <span className="font-medium">Dread · {TIER_NAME[tier]}</span>
         <span className="font-mono text-muted-foreground">{d.toFixed(0)}/100</span>
         {taint(state) > 0 && <span className="text-muted-foreground">floor {Math.min(60, taint(state))} from taint</span>}
-        <span className="ml-auto font-mono text-muted-foreground">whispers ×{(1 + d / 20).toFixed(2)}</span>
+        <span className="ml-auto font-mono text-muted-foreground">whispers ×{(1 + (d / 100) * (1 + lv(state, "eyecounts"))).toFixed(2)}</span>
       </div>
       <div className="relative h-2 overflow-hidden rounded-full bg-muted">
         <div className="h-full bg-gradient-to-r from-lime-300 via-amber-300 to-rose-400" style={{ width: `${d}%` }} />
