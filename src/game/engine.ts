@@ -483,8 +483,9 @@ export const entropyPull = (s: GameState) => (s.challenge ? 1 : s.entropyTotal.a
 
 export function darkGain(s: GameState) {
   if (!lv(s, "collapse") || s.challenge) return D(0);
-  const mult = 1.2 ** lv(s, "echo") * 1.3 ** lv(s, "hawking") * labMult(s, "astrometrics") * 1.15 ** lv(s, "voidengine") * 1.5 ** lv(s, "manyworlds") * sleeperDarkMult(s) * entropyPull(s);
-  return softcap(s.runEnergy.div(BAL.darkBase).pow(BAL.darkExp).mul(mult), BAL.darkCap).floor();
+  const mult = 1.2 ** lv(s, "echo") * 1.3 ** lv(s, "hawking") * labMult(s, "astrometrics") * 1.15 ** lv(s, "voidengine") * 1.5 ** lv(s, "manyworlds") * sleeperDarkMult(s);
+  // entropy's pull lands after the softcap so it stays a full multiplier
+  return softcap(s.runEnergy.div(BAL.darkBase).pow(BAL.darkExp).mul(mult), BAL.darkCap).mul(entropyPull(s)).floor();
 }
 
 const keepLayers = (s: GameState, layers: string[]) => {
