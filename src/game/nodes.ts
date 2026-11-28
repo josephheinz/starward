@@ -124,8 +124,8 @@ const DEFS: Def[] = [
   { id: "egg", name: "Cosmic Egg", desc: "Unlocks the Big Bang: start a new universe for aether", currency: "entropy", baseCost: 1e6, growth: 1, max: 1, requires: ["evaporation"], x: 0, y: 15, layer: "entropy" },
   { id: "starcharts", name: "Star Charts", desc: "Unlocks the star map: scan systems, found colonies, build a civilization", currency: "entropy", baseCost: 2, growth: 1, max: 1, requires: ["inflation"], x: -2, y: 13, layer: "entropy" },
 
-  { id: "autodark", name: "Dark Autobuyer", desc: "Buys dark matter upgrades for you (not choices)", currency: "entropy", baseCost: 4, growth: 1, max: 1, requires: ["primordial"], x: 3, y: 12, layer: "entropy" },
-  { id: "autoentropy", name: "Entropy Autobuyer", desc: "Buys entropy upgrades for you (not choices)", currency: "entropy", baseCost: 50, growth: 1, max: 1, requires: ["autodark"], x: 4, y: 12, layer: "entropy" },
+  { id: "autodark", name: "Dark Autobuyer", desc: "Buys dark matter upgrades for you (not choices)", currency: "entropy", baseCost: 4, growth: 1, max: 1, requires: ["primordial"], x: 5, y: 13, layer: "entropy" },
+  { id: "autoentropy", name: "Entropy Autobuyer", desc: "Buys entropy upgrades for you (not choices)", currency: "aether", baseCost: 2, growth: 1, max: 1, requires: ["firstlight"], x: 7, y: 18, layer: "aether" },
   { id: "autohole", name: "Auto-Black Hole", desc: "Collapses into a Black Hole at the threshold you set", currency: "entropy", baseCost: 5, growth: 1, max: 1, requires: ["primordial"], x: 3, y: 13, layer: "entropy" },
   { id: "autoforge", name: "Quartermaster", desc: "Forges pairs and fits your best gear", currency: "entropy", baseCost: 3, growth: 1, max: 1, requires: ["stellarforge"], x: 1, y: 14, layer: "entropy" },
 
