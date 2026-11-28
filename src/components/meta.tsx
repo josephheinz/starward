@@ -8,7 +8,7 @@ import { cn } from "@/lib/utils";
 import { Rich } from "./rich";
 import { NODE_MAP } from "@/game/nodes";
 import type { ChallengeId } from "@/game/challenges";
-import { CHALLENGES, CHALLENGE_GOAL, challengeProgress, fmt, lv, type GameState } from "@/game/engine";
+import { CHALLENGES, CHALLENGE_GOAL, challengeProgress, fmt, autoOwned, type GameState } from "@/game/engine";
 
 export const META_W = 300;
 type Auto = GameState["auto"];
@@ -44,7 +44,7 @@ function Threshold({ value, onChange }: { value: number; onChange: (v: number) =
 
 export function AutomationPanel({ state, onSet }: { state: GameState; onSet: (patch: Partial<Auto>) => void }) {
   const a = state.auto;
-  const has = (id: string) => lv(state, id) > 0;
+  const has = (id: string) => autoOwned(state, id);
   return (
     <Card size="sm" className="shadow-lg" style={{ width: META_W }}>
       <CardHeader>

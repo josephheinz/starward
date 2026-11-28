@@ -6,7 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
-import { fmt, lv, type GameState } from "@/game/engine";
+import { fmt, lv, tithe, type GameState } from "@/game/engine";
 import {
   CURSES, EFFECT_TEXT, ITEM_DEFS, ITEM_MAX, ITEMS, KILLS_TO_OPEN, RECORDS, RITES, SIGILS, SIGIL_IDS, SLOTS, SLOT_NAME, STAT_NAME, TIER_NAME,
   TITANS, WATCHERS_MAX, ZONES_S, acolytes, anointCost, assigned, canRitual, choirOpen, dreadTier, enemyOf, itemStat, ministryOpen, pairOf,
@@ -17,7 +17,7 @@ import {
   AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { GiPentagramRose, GiStarAltar } from "react-icons/gi";
-import { GODS, GOD_MAP, SHRINE_MAX, godFor, type GodDef, type GodId } from "@/game/gods";
+import { GODS, GOD_MAP, PERKS, SHRINE_MAX, godFor, type GodDef, type GodId } from "@/game/gods";
 import { canSacrifice, vowGod } from "@/game/sleeper";
 import { GOD_ICON, ICON_CREDIT, SIGIL_ICON } from "./icons";
 import { Bar, Panel } from "./panels";
@@ -240,7 +240,8 @@ function CircleTab({ state, onSocket, onRitual, onSacrifice }: {
             <AlertDialogTitle>Sacrifice the universe to {bound?.name}?</AlertDialogTitle>
             <AlertDialogDescription>
               Everything below the Sleeper resets: run, dark matter, entropy, civilization, legacy, aether and fleet. Whispers, gear, sigils and
-              Sleeper upgrades stay. {bound && `${bound.name} is enshrined forever: ${godText(bound, 1)}.`}
+              Sleeper upgrades stay. {bound && `${bound.name} is enshrined forever: ${godText(bound, 1)}.`} The tithe returns{" "}
+              {Math.round(tithe(state).share * 100)}%: you start with {fmt(tithe(state).aether)} aether and {fmt(tithe(state).legacy)} legacy.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -300,7 +301,12 @@ function GodsCodex({ state, open, onClose }: { state: GameState; open: boolean; 
             Big Bang. Sacrifice the universe to a bound god to enshrine it forever, up to {SHRINE_MAX}. Shrine {sl.shrine.length}/{SHRINE_MAX}.
           </AlertDialogDescription>
         </AlertDialogHeader>
-        <div className="-mx-1 max-h-[60vh] space-y-2 overflow-y-auto px-1" data-scroll>
+        <ul className="space-y-0.5 rounded-lg border border-violet-400/40 bg-violet-400/5 p-2.5 text-xs">
+          {PERKS.map((p) => (
+            <li key={p}>{p}</li>
+          ))}
+        </ul>
+        <div className="-mx-1 max-h-[50vh] space-y-2 overflow-y-auto px-1" data-scroll>
           {GODS.map((g) => {
             const enshrined = sl.shrine.includes(g.id);
             const isBound = sl.vow === g.id;

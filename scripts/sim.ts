@@ -23,6 +23,8 @@ const TAP_MIN = Number(process.argv[4] ?? Infinity);
 const DT = 1;
 
 let s: GameState = newGame();
+// SHRINE=furnace,oth seeds enshrined gods to time a run after sacrifices
+if (process.env.SHRINE) s = { ...s, sleeper: { ...s.sleeper, shrine: process.env.SHRINE.split(",") as GameState["sleeper"]["shrine"] } };
 const fmtT = (t: number) => `${Math.floor(t / 3600)}h${String(Math.floor((t % 3600) / 60)).padStart(2, "0")}m`;
 const seen = new Set<string>();
 const mark = (t: number, key: string, msg = key) => {

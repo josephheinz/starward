@@ -7,7 +7,7 @@ import { Eye, Maximize, Minus, Plus, RotateCcw } from "lucide-react";
 import { CURRENCY_NAME, NODES, NODE_MAP, type Currency, type NodeDef } from "@/game/nodes";
 import {
   BAL, allocate, applyTap, autoEquip, blackHole, devMaxAll, forge, forgeAll, buy, canBuy, cost, darkGain, equip, fmt, isHinted, isUnlocked, load, lv,
-  newGame, save, takeAway, type Away, scan, colonize, startBuild, civUnlocked, demolish, studyAnomaly, maxLv, aetherGain, bigBang, BANG_MIN, isExcluded, setAuto, startChallenge, abandonChallenge, CHALLENGES, queueTech, unqueueTech, togglePolicy, ascend, sacrifice, legacyGain, setShip, setZone, entropyGain, unequip, stats, supernova, tick, wipe, type GameState,
+  newGame, save, takeAway, type Away, scan, colonize, startBuild, civUnlocked, demolish, studyAnomaly, maxLv, aetherGain, bigBang, BANG_MIN, isExcluded, setAuto, startChallenge, abandonChallenge, CHALLENGES, queueTech, unqueueTech, togglePolicy, ascend, sacrifice, autoOwned, legacyGain, setShip, setZone, entropyGain, unequip, stats, supernova, tick, wipe, type GameState,
 } from "@/game/engine";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -263,7 +263,7 @@ export default function Game() {
   const hasFleet = lv(state, "hangar") > 0;
   const hasCiv = civUnlocked(state);
   const hasAether = lv(state, "egg") > 0 || state.aetherTotal.gt(0);
-  const hasAuto = ["autobuy", "autodark", "autoentropy", "autolab", "autonova", "autohole", "autoforge"].some((id) => lv(state, id) > 0);
+  const hasAuto = ["autobuy", "autodark", "autoentropy", "autolab", "autonova", "autohole", "autoforge"].some((id) => autoOwned(state, id));
   const hasTrials = lv(state, "trials") > 0;
   const hasLegacy = state.legacyTotal > 0 || legacy > 0;
   const hasSleeper = sleeperOpen(state);

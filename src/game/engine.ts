@@ -2,6 +2,7 @@ import Decimal, { type DecimalSource } from "break_infinity.js";
 import { CURRENCY_NAME, NODES, NODE_MAP, type NodeDef } from "./nodes";
 import { civStats, newCiv, tickCiv, withHome, legacyGain, type Civ } from "./civ";
 import { TECHS } from "./tech";
+import { TITHE } from "./gods";
 import { newSleeper, tickSleeper, sleeperEnergyMult, sleeperDarkMult, stirsReady, canSacrifice, acolytes, assigned, mult as effectMult, type SleeperState } from "./sleeper";
 import { CHALLENGES, CHALLENGE_GOAL, type ChallengeId } from "./challenges";
 import {
@@ -404,6 +405,9 @@ const AUTO_SKIP = new Set<string>();
 /** log10 of cost over what you hold: lower is cheaper */
 export const affordRatio = (s: GameState, n: NodeDef) => cost(n, lv(s, n.id)).log10() - held(s, n.currency).add(1).log10();
 
+/** an automation node is owned, or a god is enshrined (Remembrance) */
+export const autoOwned = (s: GameState, id: string) => lv(s, id) > 0 || s.sleeper.shrine.length > 0;
+
 /** once a second: autobuy, research, forge, prestige; clear a challenge at its goal */
 function tickAuto(s: GameState, dt: number): GameState {
   if (s.challenge && s.runEnergy.gte(CHALLENGE_GOAL)) {
@@ -415,9 +419,9 @@ function tickAuto(s: GameState, dt: number): GameState {
   let next: GameState = { ...s, autoClock: clock % 1 };
   const a = s.auto;
   const layers = [
-    a.buy && lv(next, "autobuy") && "run",
-    a.dark && lv(next, "autodark") && "dark",
-    a.entropy && lv(next, "autoentropy") && "entropy",
+    a.buy && autoOwned(next, "autobuy") && "run",
+    a.dark && autoOwned(next, "autodark") && "dark",
+    a.entropy && autoOwned(next, "autoentropy") && "entropy",
   ].filter(Boolean);
   if (layers.length) {
     for (let guard = 0; guard < 200; guard++) {
@@ -427,19 +431,19 @@ function tickAuto(s: GameState, dt: number): GameState {
       next = buy(next, options[0].id);
     }
   }
-  if (a.lab && lv(next, "autolab")) {
+  if (a.lab && autoOwned(next, "autolab")) {
     const st = stats(next);
     const open = LABS.filter((l) => labUnlocked(next, l.id));
     for (let free = st.power - st.powerUsed, i = 0; free > 0 && open.length; i = (i + 1) % open.length, free--) {
       next = allocate(next, open[i].id, 1);
     }
   }
-  if (a.forge && lv(next, "autoforge")) next = autoEquip(forgeAll(next));
-  if (a.hole && lv(next, "autohole")) {
+  if (a.forge && autoOwned(next, "autoforge")) next = autoEquip(forgeAll(next));
+  if (a.hole && autoOwned(next, "autohole")) {
     const g = entropyGain(next);
     if (g.gte(Decimal.max(1, next.entropyTotal.mul(a.holeAt)))) return blackHole(next);
   }
-  if (a.nova && lv(next, "autonova")) {
+  if (a.nova && autoOwned(next, "autonova")) {
     const g = darkGain(next);
     if (g.gte(Decimal.max(1, next.darkTotal.mul(a.novaAt)))) return supernova(next);
   }
@@ -604,13 +608,23 @@ export function bigBang(s: GameState): GameState {
   });
 }
 
+/** aether and legacy a sacrifice gives back */
+export function tithe(s: GameState) {
+  const k = Math.min(1, TITHE * (s.sleeper.shrine.length + 1));
+  return { aether: s.aetherTotal.mul(k).floor(), legacy: Math.floor(s.legacyTotal * k), share: k };
+}
+
 /** sacrifice the universe to the bound god: everything below the Sleeper resets, and the god is enshrined for good */
 export function sacrifice(s: GameState): GameState {
   if (!canSacrifice(s)) return s;
   const levels: Record<string, number> = {};
   for (const n of NODES) if (n.layer === "sleeper" && s.levels[n.id]) levels[n.id] = s.levels[n.id];
   const sl = { ...s.sleeper, shrine: [...s.sleeper.shrine, s.sleeper.vow!], vow: null };
-  const next = withStarters({ ...newGame(), levels, whispers: s.whispers, sleeper: sl, seen: s.seen, auto: s.auto });
+  const t = tithe(s);
+  const next = withStarters({
+    ...newGame(), levels, whispers: s.whispers, sleeper: sl, seen: s.seen, auto: s.auto,
+    aether: t.aether, aetherTotal: t.aether, legacy: t.legacy, legacyTotal: t.legacy,
+  });
   // the colonies that fed the choir are gone
   if (assigned(sl.choir) > acolytes(next)) return { ...next, sleeper: { ...next.sleeper, choir: { chant: 0, watch: 0, fight: 0, dream: 0 } } };
   return next;
