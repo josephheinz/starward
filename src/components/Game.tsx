@@ -1,5 +1,7 @@
 "use client";
 
+import Decimal, { type DecimalSource } from "break_infinity.js";
+
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Maximize, Minus, Plus, RotateCcw } from "lucide-react";
 import { CURRENCY_NAME, NODES, NODE_MAP, type Currency, type NodeDef } from "@/game/nodes";
@@ -85,7 +87,7 @@ const elbow = (a: Pt, b: Pt) => {
 };
 const straight = (a: Pt, b: Pt) => `M${a.left},${a.top} L${b.left},${b.top}`;
 
-type Pop = { id: number; x: number; y: number; v: number };
+type Pop = { id: number; x: number; y: number; v: DecimalSource };
 
 export default function Game() {
   const [state, setState] = useState<GameState | null>(null);
@@ -155,11 +157,11 @@ export default function Game() {
   const novaReady = lv(state, "collapse") > 0;
   const holeReady = lv(state, "horizon") > 0;
   const hasMatter = lv(state, "accretion") > 0;
-  const hasDark = novaReady || state.darkTotal > 0;
-  const hasEntropy = holeReady || state.entropyTotal > 0;
+  const hasDark = novaReady || state.darkTotal.gt(0);
+  const hasEntropy = holeReady || state.entropyTotal.gt(0);
 
   // once bought, these nodes become their prestige button
-  const PRESTIGE: Record<string, { label: string; gain: number; currency: Currency; need: string; resets: string; run: (s: GameState) => GameState }> = {
+  const PRESTIGE: Record<string, { label: string; gain: DecimalSource; currency: Currency; need: string; resets: string; run: (s: GameState) => GameState }> = {
     collapse: {
       label: "Supernova", gain: dark, currency: "dark", run: supernova,
       need: `Needs ${fmt(BAL.darkBase)} energy earned this run.`,
@@ -187,7 +189,7 @@ export default function Game() {
   const hasLab = lv(state, "lab") > 0;
   const hasFleet = lv(state, "hangar") > 0;
   const hasCiv = civUnlocked(state);
-  const hasAether = lv(state, "egg") > 0 || state.aetherTotal > 0;
+  const hasAether = lv(state, "egg") > 0 || state.aetherTotal.gt(0);
   const hasAuto = ["autobuy", "autolab", "autonova", "autohole", "autoforge"].some((id) => lv(state, id) > 0);
   const hasTrials = lv(state, "trials") > 0;
   const hasLegacy = state.legacyTotal > 0 || legacy > 0;
@@ -199,7 +201,7 @@ export default function Game() {
   const onNode = (n: NodeDef, max: boolean) => {
     const p = prestigeOf(n);
     if (p) {
-      if (p.gain >= 1) setConfirm(n.id);
+      if (Decimal.gte(p.gain, 1)) setConfirm(n.id);
       return;
     }
     setState((s) => s && buy(s, n.id, max ? 1000 : 1));
@@ -234,14 +236,14 @@ export default function Game() {
           {link(straight(CORE_POS, pos(NODE_MAP.ignition)), "energy", 4)}
           {hasMatter && link(straight(pos(NODE_MAP.accretion), MATTER_POS), "matter")}
           {novaReady && link(straight(pos(NODE_MAP.collapse), DARK_POS), "dark")}
-          {state.darkTotal > 0 && link(straight(pos(NODE_MAP.collapse), pos(NODE_MAP.remnant)), "dark")}
+          {state.darkTotal.gt(0) && link(straight(pos(NODE_MAP.collapse), pos(NODE_MAP.remnant)), "dark")}
           {holeReady && link(straight(pos(NODE_MAP.horizon), ENTROPY_POS), "entropy")}
-          {state.entropyTotal > 0 && link(straight(pos(NODE_MAP.horizon), pos(NODE_MAP.secondlaw)), "entropy")}
+          {state.entropyTotal.gt(0) && link(straight(pos(NODE_MAP.horizon), pos(NODE_MAP.secondlaw)), "entropy")}
           {hasLab && link(straight(pos(NODE_MAP.lab), { left: RESEARCH_AT.left + PANEL_W, top: pos(NODE_MAP.lab).top }), "energy", 2)}
           {hasCiv && link(straight(pos(NODE_MAP.starcharts), { left: STAR_RIGHT, top: pos(NODE_MAP.starcharts).top }), "alloys", 2)}
           {hasLegacy && link(straight(pos(NODE_MAP.heritage), LEGACY_POS), "legacy")}
           {hasAether && link(straight(pos(NODE_MAP.egg), AETHER_POS), "aether")}
-          {state.aetherTotal > 0 &&
+          {state.aetherTotal.gt(0) &&
             link(`M${AETHER_POS.left},${AETHER_POS.top} H${pos(NODE_MAP.firstlight).left} V${pos(NODE_MAP.firstlight).top}`, "aether")}
           {hasFleet && link(straight(pos(NODE_MAP.hangar), { left: FLEET_AT.left, top: pos(NODE_MAP.hangar).top }), "matter", 2)}
           {visible.flatMap((n) =>
@@ -265,7 +267,7 @@ export default function Game() {
         </svg>
 
         {/* resources */}
-        <Resource at={CORE_POS} size={CORE} currency="energy" value={state.energy} rate={st.energyPerSec + st.autoTaps * st.tap} onClick={onTap}>
+        <Resource at={CORE_POS} size={CORE} currency="energy" value={state.energy} rate={st.energyPerSec.add(st.tap.mul(st.autoTaps))} onClick={onTap}>
           <span className="text-[10px] text-muted-foreground">tap +{fmt(st.tap)}</span>
           {pops.map((p) => (
             <span key={p.id} className="pop pointer-events-none absolute text-sm text-amber-200" style={{ left: p.x, top: p.y }}>
@@ -276,12 +278,12 @@ export default function Game() {
         {hasMatter && <Resource at={MATTER_POS} size={RES} currency="matter" value={state.matter} rate={st.matterPerSec} />}
         {hasDark && (
           <Resource at={DARK_POS} size={RES} currency="dark" value={state.dark}>
-            {dark > 0 && <span className="text-[10px] text-muted-foreground">nova +{fmt(dark)}</span>}
+            {dark.gt(0) && <span className="text-[10px] text-muted-foreground">nova +{fmt(dark)}</span>}
           </Resource>
         )}
         {hasEntropy && (
           <Resource at={ENTROPY_POS} size={RES} currency="entropy" value={state.entropy}>
-            {entropy > 0 && <span className="text-[10px] text-muted-foreground">hole +{fmt(entropy)}</span>}
+            {entropy.gt(0) && <span className="text-[10px] text-muted-foreground">hole +{fmt(entropy)}</span>}
           </Resource>
         )}
 
@@ -325,7 +327,7 @@ export default function Game() {
         )}
         {hasAether && (
           <Resource at={AETHER_POS} size={RES} currency="aether" value={state.aether}>
-            {aetherGain(state) > 0 && <span className="text-[10px] text-muted-foreground">bang +{fmt(aetherGain(state))}</span>}
+            {aetherGain(state).gt(0) && <span className="text-[10px] text-muted-foreground">bang +{fmt(aetherGain(state))}</span>}
           </Resource>
         )}
         {hasLegacy && (
@@ -359,7 +361,7 @@ export default function Game() {
           const unlocked = isUnlocked(state, n);
           const level = lv(state, n.id);
           const p = prestigeOf(n);
-          const afford = p ? p.gain >= 1 : canBuy(state, n);
+          const afford = p ? Decimal.gte(p.gain, 1) : canBuy(state, n);
           return (
             <button
               key={n.id}
@@ -406,7 +408,7 @@ export default function Game() {
               </CardTitle>
               <CardDescription>
                 {prestigeOf(hov)
-                  ? prestigeOf(hov)!.gain >= 1
+                  ? Decimal.gte(prestigeOf(hov)!.gain, 1)
                     ? `Click for +${fmt(prestigeOf(hov)!.gain)} ${CURRENCY_NAME[prestigeOf(hov)!.currency]}. ${prestigeOf(hov)!.resets}`
                     : prestigeOf(hov)!.need
                   : isUnlocked(state, hov)
@@ -484,8 +486,8 @@ function Resource({
   at: Pt;
   size: number;
   currency: Currency;
-  value: number;
-  rate?: number;
+  value: DecimalSource;
+  rate?: DecimalSource;
   onClick?: (e: React.MouseEvent) => void;
   children?: React.ReactNode;
 }) {

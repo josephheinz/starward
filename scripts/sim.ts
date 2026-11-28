@@ -5,9 +5,9 @@ import { LABS, SHIPS, ZONES } from "../src/game/content";
 import { BUILDINGS, type BuildingId } from "../src/game/galaxy";
 import { TECHS, type PolicyId } from "../src/game/tech";
 import {
-  allocate, applyTap, autoEquip, blackHole, forgeAll, buy, canBuy, cost, darkGain, labUnlocked, lv, newGame, setShip, setZone, shipUnlocked,
+  allocate, applyTap, autoEquip, blackHole, forgeAll, buy, canBuy, darkGain, labUnlocked, lv, newGame, setShip, setZone, shipUnlocked,
   entropyGain, stats, galaxy, civUnlocked, sysState, slotCount, canScan, scan, canColonize, colonize, canBuild, startBuild, civStats,
-  buildable, canQueue, maxLv, aetherGain, bigBang, queueTech, canStudy, studyAnomaly, togglePolicy, policySlots, legacyGain, ascend, hasTech, wonderBuilt, demolish, supernova, tick, type GameState,
+  buildable, canQueue, overflowed, affordRatio, fmt, maxLv, aetherGain, bigBang, queueTech, canStudy, studyAnomaly, togglePolicy, policySlots, legacyGain, ascend, hasTech, wonderBuilt, demolish, supernova, tick, type GameState,
 } from "../src/game/engine";
 
 const HOURS = Number(process.argv[2] ?? 24);
@@ -93,7 +93,7 @@ for (let t = 0; t < HOURS * 3600; t += DT) {
       .filter((n) => !(saving && n.currency === "dark"))
       .filter((n) => canBuy(s, n));
     if (!options.length) break;
-    options.sort((a, b) => cost(a, lv(s, a.id)) / (s[a.currency] + 1) - cost(b, lv(s, b.id)) / (s[b.currency] + 1));
+    options.sort((a, b) => affordRatio(s, a) - affordRatio(s, b));
     s = buy(s, options[0].id);
   }
 
@@ -128,8 +128,8 @@ for (let t = 0; t < HOURS * 3600; t += DT) {
     if (!lv(s, id) && canBuy(s, n)) s = buy(s, id);
   }
   const ag = aetherGain(s);
-  if (ag >= 1 && ag >= 0.5 * s.aetherTotal) {
-    mark(t, `bang${s.bangs + 1}`, `BIG BANG #${s.bangs + 1}: +${ag} aether (total ${s.aetherTotal + ag})`);
+  if (!process.env.NOBANG && ag.gte(1) && ag.gte(s.aetherTotal.mul(0.5))) {
+    mark(t, `bang${s.bangs + 1}`, `BIG BANG #${s.bangs + 1}: +${fmt(ag)} aether (total ${fmt(s.aetherTotal.add(ag))})`);
     s = bigBang(s);
   }
   if (legacyGain(s) > 0) {
@@ -139,19 +139,20 @@ for (let t = 0; t < HOURS * 3600; t += DT) {
 
   // prestige when it would at least grow the layer's total by half
   const sg = entropyGain(s);
-  if (sg >= 1 && sg >= 0.5 * s.entropyTotal) {
-    mark(t, `bh${s.blackHoles + 1}`, `BLACK HOLE #${s.blackHoles + 1}: +${sg} entropy (total ${s.entropyTotal + sg})`);
+  if (sg.gte(1) && sg.gte(s.entropyTotal.mul(0.5))) {
+    mark(t, `bh${s.blackHoles + 1}`, `BLACK HOLE #${s.blackHoles + 1}: +${fmt(sg)} entropy (total ${fmt(s.entropyTotal.add(sg))})`);
     s = blackHole(s);
   }
   const dg = darkGain(s);
-  if (dg >= 1 && dg >= 0.5 * s.darkTotal) {
-    if (s.supernovas < 5) mark(t, `nova${s.supernovas + 1}`, `supernova #${s.supernovas + 1}: +${dg} dark (total ${s.darkTotal + dg})`);
+  if (dg.gte(1) && dg.gte(s.darkTotal.mul(0.5))) {
+    if (s.supernovas < 5) mark(t, `nova${s.supernovas + 1}`, `supernova #${s.supernovas + 1}: +${fmt(dg)} dark (total ${fmt(s.darkTotal.add(dg))})`);
     novasThisLog++;
     s = supernova(s);
   }
 
   s = tick(s, DT);
 
+  if (overflowed(s)) mark(t, "overflow", "!! OVERFLOW: a currency hit Infinity or NaN");
   if (lv(s, "lab")) mark(t, "lab", "research lab");
   if (lv(s, "hangar")) mark(t, "hangar", "hangar");
   if (lv(s, "collapse")) mark(t, "collapse", "collapse bought");
@@ -169,10 +170,11 @@ for (let t = 0; t < HOURS * 3600; t += DT) {
   if (t % 3600 === 0 && t > 0) {
     const maxed = NODES.filter((n) => lv(s, n.id) >= maxLv(s, n)).length;
     console.log(
-      `${fmtT(t).padStart(7)}  · e/s ${stats(s).energyPerSec.toExponential(1)}  darkT ${s.darkTotal.toExponential(1)}  entT ${s.entropyTotal.toExponential(1)}  aeT ${s.aetherTotal}  ` +
+      `${fmtT(t).padStart(7)}  · e/s ${stats(s).energyPerSec.toExponential(1)}  darkT ${s.darkTotal.toExponential(1)}  entT ${s.entropyTotal.toExponential(1)}  aeT ${fmt(s.aetherTotal)}  ` +
         `col ${civStats(s).colonies} al ${s.alloys.toExponential(1)} sci ${s.science.toExponential(1)} ${JSON.stringify(Object.fromEntries(Object.entries(s.civ.res).map(([k, v]) => [k[0], Math.round(v)])))}  zone ${s.fleet.maxZone + 1}  novas +${novasThisLog}  maxed ${maxed}/${NODES.length}`,
     );
     novasThisLog = 0;
+    if (process.env.DEBUG) console.log(`         entropy ${fmt(s.entropy)} evap ${lv(s, "evaporation")} wormhole ${lv(s, "wormhole")} egg ${lv(s, "egg")}`);
     if (civUnlocked(s)) console.log(`         queue ${s.civ.queue.join(",")} | ${JSON.stringify(civStats(s).counts)}`);
   }
 }
