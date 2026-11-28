@@ -357,15 +357,16 @@ export default function Game() {
         </Resource>
         {hasMatter && <Resource at={MATTER_POS} size={RES} currency="matter" value={state.matter} rate={st.matterPerSec} />}
         {hasDark && (
-          <Resource at={DARK_POS} size={RES} currency="dark" value={state.dark}>
-            {dark.gt(0) && <span className="text-[10px] text-muted-foreground">nova +{fmt(dark)}</span>}
-          </Resource>
+          <Resource
+            at={DARK_POS} size={RES} currency="dark" value={state.dark}
+            tip={[`All energy ×${fmt(st.darkBonus)}`, `Supernova: +${fmt(dark)}`]}
+          />
         )}
         {hasEntropy && (
-          <Resource at={ENTROPY_POS} size={RES} currency="entropy" value={state.entropy}>
-            {state.entropyTotal.gt(0) && <span className="text-[10px] text-muted-foreground">dark matter ×{fmt(entropyPull(state))}</span>}
-            {entropy.gt(0) && <span className="text-[10px] text-muted-foreground">hole +{fmt(entropy)}</span>}
-          </Resource>
+          <Resource
+            at={ENTROPY_POS} size={RES} currency="entropy" value={state.entropy}
+            tip={[`Dark matter from Supernova ×${fmt(entropyPull(state))}`, `Black Hole: +${fmt(entropy)}`]}
+          />
         )}
 
         {/* systems */}
@@ -409,14 +410,10 @@ export default function Game() {
           </div>
         )}
         {hasAether && (
-          <Resource at={AETHER_POS} size={RES} currency="aether" value={state.aether}>
-            {aetherGain(state).gt(0) && <span className="text-[10px] text-muted-foreground">bang +{fmt(aetherGain(state))}</span>}
-          </Resource>
+          <Resource at={AETHER_POS} size={RES} currency="aether" value={state.aether} tip={[`Big Bang: +${fmt(aetherGain(state))}`]} />
         )}
         {hasLegacy && (
-          <Resource at={LEGACY_POS} size={RES} currency="legacy" value={state.legacy}>
-            {legacy > 0 && <span className="text-[10px] text-muted-foreground">ascend +{fmt(legacy)}</span>}
-          </Resource>
+          <Resource at={LEGACY_POS} size={RES} currency="legacy" value={state.legacy} tip={[`Ascension: +${fmt(legacy)}`]} />
         )}
         {hasSleeper && (
           <Resource at={WHISPER_POS} size={RES} currency="whispers" value={state.whispers} />
@@ -647,8 +644,10 @@ export default function Game() {
 }
 
 function Resource({
-  at, size, currency, value, rate, onClick, children,
+  at, size, currency, value, rate, onClick, tip, children,
 }: {
+  /** lines shown on hover */
+  tip?: string[];
   at: Pt;
   size: number;
   currency: Currency;
@@ -662,7 +661,7 @@ function Resource({
     <Tag
       onClick={onClick}
       className={cn(
-        "absolute flex flex-col items-center justify-center gap-0.5 rounded-full border-2 bg-card font-mono text-card-foreground outline-none",
+        "group absolute flex flex-col items-center justify-center gap-0.5 rounded-full border-2 bg-card font-mono text-card-foreground outline-none",
         RING[currency],
         onClick && "transition-transform hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 active:scale-95",
       )}
@@ -670,10 +669,17 @@ function Resource({
     >
       <span className={cn("font-semibold tracking-tight", size > 120 ? "text-2xl" : "text-lg")}>{fmt(value)}</span>
       <span className="text-[10px] text-muted-foreground">
-        {currency}
+        {CURRENCY_NAME[currency]}
         {rate !== undefined && ` · +${fmt(rate)}/s`}
       </span>
       {children}
+      {tip && (
+        <span className="pointer-events-none absolute bottom-full left-1/2 z-20 mb-2 hidden w-max -translate-x-1/2 flex-col rounded-lg border bg-popover px-2.5 py-1.5 font-sans text-xs text-popover-foreground shadow-md group-hover:flex">
+          {tip.map((t) => (
+            <span key={t}>{t}</span>
+          ))}
+        </span>
+      )}
     </Tag>
   );
 }
