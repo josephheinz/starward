@@ -116,7 +116,7 @@ const DEFS: Def[] = [
   { id: "hawking", name: "Hawking Radiation", desc: "Dark matter from Supernova ×1.3", currency: "entropy", baseCost: 2, growth: 3, max: 15, requires: ["secondlaw"], x: -1, y: 12, layer: "entropy" },
   { id: "dilation", name: "Time Dilation", desc: "Research speed ×2", currency: "entropy", baseCost: 2, growth: 3, max: 10, requires: ["secondlaw"], x: 0, y: 12, layer: "entropy" },
   { id: "spaghetti", name: "Tidal Forces", desc: "Fleet attack and hull ×1.5", currency: "entropy", baseCost: 2, growth: 3, max: 15, requires: ["secondlaw"], x: 1, y: 12, layer: "entropy" },
-  { id: "primordial", name: "Primordial", desc: "Research levels survive Supernova", currency: "entropy", baseCost: 5, growth: 1, max: 1, requires: ["secondlaw"], x: 2, y: 12, layer: "entropy" },
+  { id: "primordial", name: "Primordial", desc: "Research levels survive Supernova and Black Hole", currency: "entropy", baseCost: 5, growth: 1, max: 1, requires: ["secondlaw"], x: 2, y: 12, layer: "entropy" },
   { id: "stellarforge", name: "Stellar Forge", desc: "Gear level cap +2", currency: "entropy", baseCost: 3, growth: 3, max: 5, requires: ["spaghetti"], x: 1, y: 13, layer: "entropy" },
   { id: "evaporation", name: "Hawking Evaporation", desc: "Each second, gain 0.2% of your pending Black Hole entropy without resetting", currency: "aether", baseCost: 2, growth: 3, max: 10, requires: ["arrow"], x: 6, y: 19, layer: "aether" },
   { id: "bloom", name: "Hawking Bloom", desc: "Entropy from Black Hole ×1.2", currency: "entropy", baseCost: 5, growth: 5, max: 10, requires: ["hawking"], x: -1, y: 13, layer: "entropy" },

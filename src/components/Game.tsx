@@ -7,7 +7,7 @@ import { Eye, Maximize, Minus, Plus, RotateCcw } from "lucide-react";
 import { CURRENCY_NAME, NODES, NODE_MAP, type Currency, type NodeDef } from "@/game/nodes";
 import {
   BAL, allocate, applyTap, autoEquip, blackHole, devMaxAll, forge, forgeAll, buy, canBuy, cost, darkGain, equip, fmt, isHinted, isUnlocked, load, lv,
-  newGame, save, scan, colonize, startBuild, civUnlocked, demolish, studyAnomaly, maxLv, aetherGain, bigBang, BANG_BASE, isExcluded, setAuto, startChallenge, abandonChallenge, CHALLENGES, queueTech, unqueueTech, togglePolicy, ascend, legacyGain, setShip, setZone, entropyGain, unequip, stats, supernova, tick, wipe, type GameState,
+  newGame, save, takeAway, type Away, scan, colonize, startBuild, civUnlocked, demolish, studyAnomaly, maxLv, aetherGain, bigBang, BANG_BASE, isExcluded, setAuto, startChallenge, abandonChallenge, CHALLENGES, queueTech, unqueueTech, togglePolicy, ascend, legacyGain, setShip, setZone, entropyGain, unequip, stats, supernova, tick, wipe, type GameState,
 } from "@/game/engine";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -22,7 +22,7 @@ import { usePanZoom, type View } from "./usePanZoom";
 import { skyLayout, useStarfield } from "./starfield";
 import { Rich } from "./rich";
 import { AutomationPanel, ChallengePanel } from "./meta";
-import { PolicyPanel, POLICY_PANEL_W, StarMap, TechPanel, starMapSize } from "./StarMap";
+import { PolicyPanel, POLICY_PANEL_W, StarMap, TechPanel, fmtTime, starMapSize } from "./StarMap";
 import { FleetPanel, ForgePanel, GEAR_W, GearPanel, PANEL_W, ResearchPanel } from "./panels";
 import { DESCENT_W, DescentPanel, RITE_W, RitePanel, WITNESS_W, WitnessPanel } from "./sleeper";
 import {
@@ -121,6 +121,7 @@ export default function Game() {
   const [confirm, setConfirm] = useState<string | null>(null);
   // one-time note that the game is a work in progress (only rendered after load, so no hydration mismatch)
   const [notice, setNotice] = useState(() => typeof window !== "undefined" && !localStorage.getItem(NOTICE_KEY));
+  const [away, setAway] = useState<Away | null>(null);
   const stateRef = useRef<GameState | null>(null);
   const { ref: canvasRef, view, zoom, reset } = usePanZoom(startView);
   const sky = useStarfield();
@@ -131,11 +132,20 @@ export default function Game() {
 
   useEffect(() => {
     let last = performance.now();
+    let loaded = false;
     const loop = setInterval(() => {
       const now = performance.now();
       const dt = (now - last) / 1000;
       last = now;
-      setState((s) => (s ? tick(s, dt) : load()));
+      if (!loaded) {
+        // load outside the updater so the time-away summary is read exactly once
+        loaded = true;
+        const s = load();
+        setAway(takeAway());
+        setState(s);
+        return;
+      }
+      setState((s) => (s ? tick(s, dt) : s));
     }, 50);
     const autosave = setInterval(() => stateRef.current && save(stateRef.current), 5000);
     const onHide = () => stateRef.current && save(stateRef.current);
@@ -573,6 +583,31 @@ export default function Game() {
             >
               Got it
             </Button>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog open={!notice && away !== null} onOpenChange={(o) => !o && setAway(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>While you were away</AlertDialogTitle>
+            <AlertDialogDescription>
+              Gone {fmtTime(away?.seconds ?? 0)}
+              {away && Math.round(away.counted) !== Math.round(away.seconds) && `, counted as ${fmtTime(away.counted)}`}.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          {away && away.gains.length > 0 && (
+            <ul className="space-y-1 text-sm">
+              {away.gains.map((g) => (
+                <li key={g.name} className="flex justify-between">
+                  <span className="text-muted-foreground">{g.name}</span>
+                  <span className="font-mono">+{fmt(g.amount)}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+          <AlertDialogFooter>
+            <Button onClick={() => setAway(null)}>Nice</Button>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

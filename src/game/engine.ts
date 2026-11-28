@@ -1,5 +1,5 @@
 import Decimal, { type DecimalSource } from "break_infinity.js";
-import { NODES, NODE_MAP, type NodeDef } from "./nodes";
+import { CURRENCY_NAME, NODES, NODE_MAP, type NodeDef } from "./nodes";
 import { civStats, newCiv, tickCiv, withHome, legacyGain, type Civ } from "./civ";
 import { TECHS } from "./tech";
 import { newSleeper, tickSleeper, sleeperEnergyMult, sleeperDarkMult, stirsReady, type SleeperState } from "./sleeper";
@@ -451,9 +451,13 @@ export const abandonChallenge = (s: GameState): GameState => (s.challenge ? { ..
 export const challengeProgress = (s: GameState) => Math.min(1, s.runEnergy.add(1).log10() / Math.log10(CHALLENGE_GOAL));
 export { CHALLENGES, CHALLENGE_GOAL };
 
+/** game seconds that real time away counts for (Observer multiplies, the cap limits) */
+const awayCounted = (s: GameState, seconds: number) =>
+  Math.min(seconds * 2 ** lv(s, "observer"), BAL.offlineCapS + 4 * 3600 * lv(s, "dreaming"));
+
 /** simulate elapsed time in chunks so multipliers ramp */
 export function advance(s: GameState, seconds: number): GameState {
-  const total = Math.min(seconds * 2 ** lv(s, "observer"), BAL.offlineCapS + 4 * 3600 * lv(s, "dreaming"));
+  const total = awayCounted(s, seconds);
   const steps = Math.min(400, Math.max(1, Math.ceil(total)));
   let next = s;
   for (let i = 0; i < steps; i++) next = tick(next, total / steps);
@@ -722,6 +726,31 @@ function migrateNames(raw: Record<string, unknown>) {
   return raw;
 }
 
+// ---------- time away ----------
+
+const AWAY_MIN_S = 60;
+export type Away = { seconds: number; counted: number; gains: { name: string; amount: Decimal }[] };
+let lastAway: Away | null = null;
+
+/** what the last load() simulated, once; null if the player was barely gone */
+export function takeAway(): Away | null {
+  const a = lastAway;
+  lastAway = null;
+  return a;
+}
+
+function awaySummary(before: GameState, after: GameState, seconds: number): Away {
+  const big = (["energy", "matter", "dark", "entropy", "aether", "whispers"] as const).map((k) => ({
+    name: CURRENCY_NAME[k],
+    amount: after[k].sub(before[k]),
+  }));
+  const small = [
+    { name: "alloys", amount: D(after.alloys - before.alloys) },
+    { name: "science", amount: D(after.science - before.science) },
+  ];
+  return { seconds, counted: awayCounted(before, seconds), gains: [...big, ...small].filter((g) => g.amount.gte(1)) };
+}
+
 export function load(): GameState {
   try {
     const raw = localStorage.getItem(SAVE_KEY);
@@ -775,7 +804,11 @@ export function load(): GameState {
       },
       fleet: { ...base.fleet, ...parsed.fleet, kills: ZONES.map((_, i) => parsed.fleet?.kills?.[i] ?? 0) },
     };
-    return { ...advance(withHome(s), (Date.now() - s.lastTick) / 1000), lastTick: Date.now() };
+    const before = withHome(s);
+    const seconds = (Date.now() - s.lastTick) / 1000;
+    const after = advance(before, seconds);
+    lastAway = seconds >= AWAY_MIN_S ? awaySummary(before, after, seconds) : null;
+    return { ...after, lastTick: Date.now() };
   } catch {
     return newGame();
   }

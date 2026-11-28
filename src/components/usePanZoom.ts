@@ -48,7 +48,8 @@ export function usePanZoom(initial: (w: number, h: number) => View) {
     };
 
     const onDown = (e: PointerEvent) => {
-      if (e.button !== 0 || (e.target as Element).closest("[data-no-pan]")) return;
+      // buttons and inputs never pan, so clicking them can't nudge the map
+      if (e.button !== 0 || (e.target as Element).closest("[data-no-pan], button, input, select, textarea, a")) return;
       pointers.set(e.pointerId, local(e));
       if (pointers.size === 1) {
         moved = false;
@@ -66,8 +67,11 @@ export function usePanZoom(initial: (w: number, h: number) => View) {
       if (!prev) return;
       const p = local(e);
       if (pointers.size === 1) {
-        if (Math.hypot(p.x - start.x, p.y - start.y) > 4) moved = true;
-        setView((v) => ({ ...v, x: v.x + p.x - prev.x, y: v.y + p.y - prev.y }));
+        // ignore jitter until the pointer clearly drags, then catch up in one step
+        if (!moved && Math.hypot(p.x - start.x, p.y - start.y) <= 4) return;
+        const from = moved ? prev : start;
+        moved = true;
+        setView((v) => ({ ...v, x: v.x + p.x - from.x, y: v.y + p.y - from.y }));
       } else if (pointers.size === 2) {
         moved = true;
         const other = [...pointers.entries()].find(([id]) => id !== e.pointerId)![1];
