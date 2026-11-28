@@ -13,6 +13,13 @@ import {
   rewriteCost, riteOpen, ringPairs, ritualCost, ritualTime, setCounts, sockets, taint, titanReady, whisperMult, whispersPerSec, witness,
   type Choir, type RiteId, type SigilId, type Stat, type TitanId,
 } from "@/game/sleeper";
+import {
+  AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { GiPentagramRose, GiStarAltar } from "react-icons/gi";
+import { GODS, GOD_MAP, SHRINE_MAX, godFor, type GodDef, type GodId } from "@/game/gods";
+import { canSacrifice, vowGod } from "@/game/sleeper";
+import { GOD_ICON, ICON_CREDIT, SIGIL_ICON } from "./icons";
 import { Bar, Panel } from "./panels";
 
 export const RITE_W = 520;
@@ -50,8 +57,9 @@ function DreadMeter({ state }: { state: GameState }) {
 
 type Tab = "circle" | "choir" | "ministry";
 
-export function RitePanel({ state, onSocket, onRitual, onAssign, onRewrite }: {
+export function RitePanel({ state, onSocket, onRitual, onAssign, onRewrite, onSacrifice }: {
   state: GameState;
+  onSacrifice: () => void;
   onSocket: (i: number, sigil: SigilId | null) => void;
   onRitual: () => void;
   onAssign: (role: keyof Choir, delta: number) => void;
@@ -88,7 +96,7 @@ export function RitePanel({ state, onSocket, onRitual, onAssign, onRewrite }: {
             ))}
           </div>
         )}
-        {tab === "circle" && <CircleTab state={state} onSocket={onSocket} onRitual={onRitual} />}
+        {tab === "circle" && <CircleTab state={state} onSocket={onSocket} onRitual={onRitual} onSacrifice={onSacrifice} />}
         {tab === "choir" && choirOpen(state) && <ChoirTab state={state} onAssign={onAssign} />}
         {tab === "ministry" && ministryOpen(state) && <MinistryTab state={state} onRewrite={onRewrite} />}
       </CardContent>
@@ -96,8 +104,13 @@ export function RitePanel({ state, onSocket, onRitual, onAssign, onRewrite }: {
   );
 }
 
-function CircleTab({ state, onSocket, onRitual }: { state: GameState; onSocket: (i: number, s: SigilId | null) => void; onRitual: () => void }) {
+function CircleTab({ state, onSocket, onRitual, onSacrifice }: {
+  state: GameState; onSocket: (i: number, s: SigilId | null) => void; onRitual: () => void; onSacrifice: () => void;
+}) {
   const [pick, setPick] = useState<SigilId | null>(null);
+  const [codex, setCodex] = useState(false);
+  const [offering, setOffering] = useState(false);
+  const bound = vowGod(state);
   const sl = state.sleeper;
   const n = sockets(state);
   const circle = Array.from({ length: n }, (_, i) => sl.circle[i] ?? null);
@@ -142,12 +155,20 @@ function CircleTab({ state, onSocket, onRitual }: { state: GameState; onSocket: 
                 )}
                 style={{ left: C + R * Math.cos(a) - 26, top: C + R * Math.sin(a) - 26 }}
               >
-                {sig ? SIGILS[sig] : "+"}
+                {sig ? <SigilIcon id={sig} className="size-7" /> : "+"}
               </button>
             );
           })}
         </div>
         <div className="min-w-0 flex-1 space-y-1.5">
+          {bound && (
+            <div className="rounded-md border border-violet-400/50 bg-violet-400/5 px-2 py-1.5 text-xs">
+              <p className="flex items-center gap-1.5 font-medium">
+                <GodIcon id={bound.id} className="size-4 text-violet-300" /> Bound: {bound.name}
+              </p>
+              <p className="text-violet-300">{godText(bound, 0)} until Big Bang</p>
+            </div>
+          )}
           <p className="text-xs text-muted-foreground uppercase">Active</p>
           {sl.active.length === 0 && <p className="text-xs text-muted-foreground">Nothing yet. Neighbouring sigils form pairs.</p>}
           {sl.active.map((p, i) => {
@@ -165,6 +186,7 @@ function CircleTab({ state, onSocket, onRitual }: { state: GameState; onSocket: 
           {!running && preview.length > 0 && (
             <>
               <p className="pt-1 text-xs text-muted-foreground uppercase">Next ritual</p>
+              <CallsGod state={state} circle={circle} />
               {preview.map((p, i) => (
                 <p key={i} className="text-xs text-muted-foreground">
                   {SIGILS[p.a]} + {SIGILS[p.b]}: {p.pair ? `${EFFECT_TEXT[p.pair.effect]} ${multText(p.pair.mult)}` : "silent"}
@@ -187,7 +209,7 @@ function CircleTab({ state, onSocket, onRitual }: { state: GameState; onSocket: 
                 disabled={!have || running}
                 onClick={() => setPick(pick === id ? null : id)}
               >
-                {SIGILS[id]} <span className="font-mono text-muted-foreground">{have}</span>
+                <SigilIcon id={id} /> {SIGILS[id]} <span className="font-mono text-muted-foreground">{have}</span>
               </Button>
             );
           })}
@@ -201,6 +223,150 @@ function CircleTab({ state, onSocket, onRitual }: { state: GameState; onSocket: 
           {time(ritualTime(state))}. Sigils are spent; effects last until the next ritual ends.
         </span>
       </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <Button size="sm" variant="outline" onClick={() => setCodex(true)}>
+          <GiPentagramRose /> Old gods
+        </Button>
+        {bound && (
+          <Button size="sm" variant="destructive" disabled={!canSacrifice(state)} onClick={() => setOffering(true)}>
+            Sacrifice the universe to {bound.name.split(",")[0]}
+          </Button>
+        )}
+      </div>
+      <GodsCodex state={state} open={codex} onClose={() => setCodex(false)} />
+      <AlertDialog open={offering} onOpenChange={(o) => !o && setOffering(false)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Sacrifice the universe to {bound?.name}?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Everything below the Sleeper resets: run, dark matter, entropy, civilization, legacy, aether and fleet. Whispers, gear, sigils and
+              Sleeper upgrades stay. {bound && `${bound.name} is enshrined forever: ${godText(bound, 1)}.`}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <Button
+              variant="destructive"
+              onClick={() => {
+                onSacrifice();
+                setOffering(false);
+              }}
+            >
+              Sacrifice
+            </Button>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </div>
+  );
+}
+
+// ---------- old gods ----------
+
+function SigilIcon({ id, className }: { id: SigilId; className?: string }) {
+  const I = SIGIL_ICON[id];
+  return <I className={className} aria-hidden />;
+}
+function GodIcon({ id, className }: { id: GodId; className?: string }) {
+  const I = GOD_ICON[id];
+  return <I className={className} aria-hidden />;
+}
+
+/** effects of a god while bound (0) or once enshrined (1) */
+const godText = (g: GodDef, i: 0 | 1) =>
+  Object.entries(g.effects).map(([e, v]) => `${EFFECT_TEXT[e as keyof typeof EFFECT_TEXT]} ${multText(v[i])}`).join(", ");
+
+function CallsGod({ state, circle }: { state: GameState; circle: (SigilId | null)[] }) {
+  const g = godFor(circle);
+  if (!g) return null;
+  const why = state.sleeper.shrine.includes(g.id) ? "already enshrined" : state.sleeper.vow ? "another god is bound" : null;
+  return (
+    <p className={cn("flex items-center gap-1.5 text-xs", why ? "text-muted-foreground" : "text-violet-300")}>
+      <GodIcon id={g.id} className="size-4" />
+      {why ? `Calls ${g.name} (${why})` : `Binds ${g.name}: ${godText(g, 0)}`}
+    </p>
+  );
+}
+
+function GodsCodex({ state, open, onClose }: { state: GameState; open: boolean; onClose: () => void }) {
+  const sl = state.sleeper;
+  return (
+    <AlertDialog open={open} onOpenChange={(o) => !o && onClose()}>
+      <AlertDialogContent className="data-[size=default]:sm:max-w-2xl">
+        <AlertDialogHeader>
+          <AlertDialogTitle>The old gods</AlertDialogTitle>
+          <AlertDialogDescription>
+            Lay a god&apos;s sigils in the circle (any rotation, either direction, gaps ignored) and finish the ritual to bind it until your next
+            Big Bang. Sacrifice the universe to a bound god to enshrine it forever, up to {SHRINE_MAX}. Shrine {sl.shrine.length}/{SHRINE_MAX}.
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <div className="-mx-1 max-h-[60vh] space-y-2 overflow-y-auto px-1" data-scroll>
+          {GODS.map((g) => {
+            const enshrined = sl.shrine.includes(g.id);
+            const isBound = sl.vow === g.id;
+            const fits = g.circle.length <= sockets(state);
+            return (
+              <div
+                key={g.id}
+                className={cn("flex gap-3 rounded-lg border p-2.5", enshrined && "border-violet-400/60 bg-violet-400/5", isBound && "border-lime-300/60")}
+              >
+                <GodIcon id={g.id} className={cn("size-10 shrink-0", enshrined ? "text-violet-300" : "text-muted-foreground")} />
+                <div className="min-w-0 flex-1 space-y-1 text-xs">
+                  <p className="flex flex-wrap items-baseline gap-2">
+                    <span className="text-sm font-medium">{g.name}</span>
+                    {enshrined && <Badge variant="secondary">Enshrined</Badge>}
+                    {isBound && <Badge>Bound</Badge>}
+                  </p>
+                  <p className="text-muted-foreground italic">{g.lore}</p>
+                  <p>
+                    Bound: <span className="text-lime-300">{godText(g, 0)}</span> · Enshrined: <span className="text-violet-300">{godText(g, 1)}</span>
+                  </p>
+                  <div className="flex items-center gap-1">
+                    {g.circle.map((sig, i) => (
+                      <span key={i} title={SIGILS[sig]} className="flex size-7 items-center justify-center rounded-full border">
+                        <SigilIcon id={sig} className="size-4" />
+                      </span>
+                    ))}
+                    {!fits && <span className="ml-1 text-muted-foreground">needs {g.circle.length} sockets</span>}
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+        <p className="text-[10px] text-muted-foreground">{ICON_CREDIT}</p>
+        <AlertDialogFooter>
+          <AlertDialogCancel>Close</AlertDialogCancel>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  );
+}
+
+/** enshrined gods, bottom left; hover for who they are */
+export function Shrine({ state }: { state: GameState }) {
+  const shrine = state.sleeper.shrine;
+  if (!shrine.length && !state.sleeper.vow) return null;
+  return (
+    <div className="absolute bottom-4 left-4 flex items-center gap-1 rounded-lg border bg-popover p-1 shadow-sm" data-no-pan>
+      <GiStarAltar className="mx-1 size-5 text-muted-foreground" aria-label="Shrine" />
+      {Array.from({ length: SHRINE_MAX }, (_, i) => {
+        const id = shrine[i];
+        if (!id) return <span key={i} className="size-8 rounded-md border border-dashed" />;
+        const g = GOD_MAP[id];
+        return (
+          <div key={id} className="group relative">
+            <div className="flex size-8 items-center justify-center rounded-md bg-violet-400/10 text-violet-300" tabIndex={0} aria-label={g.name}>
+              <GodIcon id={id} className="size-5" />
+            </div>
+            <div className="pointer-events-none absolute bottom-full left-0 mb-2 hidden w-64 rounded-lg border bg-popover p-2.5 text-xs shadow-md group-hover:block group-focus-within:block">
+              <p className="font-medium">{g.name}</p>
+              <p className="text-violet-300">{godText(g, 1)}</p>
+              <p className="mt-1 text-muted-foreground italic">{g.lore}</p>
+            </div>
+          </div>
+        );
+      })}
     </div>
   );
 }

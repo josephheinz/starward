@@ -2,7 +2,7 @@ import Decimal, { type DecimalSource } from "break_infinity.js";
 import { CURRENCY_NAME, NODES, NODE_MAP, type NodeDef } from "./nodes";
 import { civStats, newCiv, tickCiv, withHome, legacyGain, type Civ } from "./civ";
 import { TECHS } from "./tech";
-import { newSleeper, tickSleeper, sleeperEnergyMult, sleeperDarkMult, stirsReady, type SleeperState } from "./sleeper";
+import { newSleeper, tickSleeper, sleeperEnergyMult, sleeperDarkMult, stirsReady, canSacrifice, acolytes, assigned, mult as effectMult, type SleeperState } from "./sleeper";
 import { CHALLENGES, CHALLENGE_GOAL, type ChallengeId } from "./challenges";
 import {
   ITEM_MAP, KILLS_TO_ADVANCE, LABS, RESPAWN_S, SHIP_MAP, ZONES,
@@ -77,7 +77,7 @@ export type GameState = {
   sleeper: SleeperState;
   bangs: number;
   /** automation switches and prestige thresholds (gain ≥ total × at) */
-  auto: { buy: boolean; lab: boolean; nova: boolean; hole: boolean; forge: boolean; novaAt: number; holeAt: number };
+  auto: { buy: boolean; dark: boolean; entropy: boolean; lab: boolean; nova: boolean; hole: boolean; forge: boolean; novaAt: number; holeAt: number };
   autoClock: number;
   challenge: ChallengeId | null;
   challengesDone: ChallengeId[];
@@ -111,7 +111,7 @@ export function newGame(): GameState {
   return {
     energy: D(0), matter: D(0), dark: D(0), darkTotal: D(0), entropy: D(0), entropyTotal: D(0), runEnergy: D(0),
     alloys: 0, science: 0, civ: newCiv(), legacy: 0, legacyTotal: 0, ascensions: 0, hulls: [], aether: D(0), aetherTotal: D(0), bangs: 0, whispers: D(0), sleeper: newSleeper(),
-    auto: { buy: true, lab: true, nova: true, hole: true, forge: true, novaAt: 0.5, holeAt: 0.5 },
+    auto: { buy: true, dark: true, entropy: true, lab: true, nova: true, hole: true, forge: true, novaAt: 0.5, holeAt: 0.5 },
     autoClock: 0, challenge: null, challengesDone: [], seen: [],
     levels: {}, supernovas: 0, blackHoles: 0,
     labs: newLabs(), fleet: newFleet(), inv: {}, ship: "skiff", equipped: emptySlots("skiff"), lastDrop: null, lastTick: Date.now(),
@@ -164,13 +164,13 @@ export function stats(s: GameState) {
       : global
           .mul((1 + l("flare")) * labMult(s, "optics") * 2 ** l("burst"))
           .add(energyPerSec.mul(0.005 * l("corona")))
-          .mul((l("overdrive") ? 10 : 1) * (l("equilibrium") ? 0.2 : 1));
+          .mul((l("overdrive") ? 10 : 1) * (l("equilibrium") ? 0.2 : 1) * effectMult(s, "tap"));
   const matterPerSec = D(0.5 * l("accretion") + l("miner"))
     .mul(1.6 ** l("comet") * (raw ? 1 : 1.5 ** l("darkflow")) * labMult(s, "synthesis"))
-    .mul((1 + gear(s, "matter") / 100) * civBonus * 5 ** l("abundance") * 1.5 ** l("strange") * simulation * (ch === "famine" ? 0.01 : 1));
+    .mul((1 + gear(s, "matter") / 100) * civBonus * 5 ** l("abundance") * 1.5 ** l("strange") * simulation * (ch === "famine" ? 0.01 : 1) * effectMult(s, "matter"));
   const colonies = civ.colonies;
   const fleetMult =
-    (raw ? 1 : 1.4 ** l("armada") * 1.5 ** l("spaghetti") * civ.fleetMult) * 3 ** l("mothball") * (1 + 0.03 * l("logistics") * colonies);
+    (raw ? 1 : 1.4 ** l("armada") * 1.5 ** l("spaghetti") * civ.fleetMult) * 3 ** l("mothball") * (1 + 0.03 * l("logistics") * colonies) * effectMult(s, "fleet");
   const attack =
     (5 + gear(s, "attack")) * labMult(s, "weapons") * 1.3 ** l("cannons") * 1.4 ** l("targeting") * fleetMult *
     (l("glass") ? 4 : 1) * (l("ironclad") ? 0.5 : 1) * (l("warpath") ? 5 : 1) * (l("scholar") ? 0.5 : 1);
@@ -184,7 +184,7 @@ export function stats(s: GameState) {
     autoTaps: ch === "silence" || raw ? 0 : l("autopilot") * 3 ** l("resonance"),
     attack, maxHull, regen: maxHull * 0.03 * 1.4 ** l("nanobots"),
     power, powerUsed,
-    researchSpeed: (raw ? 1 : 2 ** l("dilation")) * 2 ** l("insight") * (l("warpath") ? 0.5 : 1) * (l("scholar") ? 3 : 1),
+    researchSpeed: (raw ? 1 : 2 ** l("dilation")) * 2 ** l("insight") * (l("warpath") ? 0.5 : 1) * (l("scholar") ? 3 : 1) * effectMult(s, "research"),
     dropMult: labMult(s, "salvage"),
     civ,
   };
@@ -414,9 +414,14 @@ function tickAuto(s: GameState, dt: number): GameState {
   if (clock < 1) return { ...s, autoClock: clock };
   let next: GameState = { ...s, autoClock: clock % 1 };
   const a = s.auto;
-  if (a.buy && lv(next, "autobuy")) {
+  const layers = [
+    a.buy && lv(next, "autobuy") && "run",
+    a.dark && lv(next, "autodark") && "dark",
+    a.entropy && lv(next, "autoentropy") && "entropy",
+  ].filter(Boolean);
+  if (layers.length) {
     for (let guard = 0; guard < 200; guard++) {
-      const options = NODES.filter((n) => n.layer === "run" && !n.excludes && !AUTO_SKIP.has(n.id) && canBuy(next, n));
+      const options = NODES.filter((n) => layers.includes(n.layer) && !n.excludes && !AUTO_SKIP.has(n.id) && canBuy(next, n));
       if (!options.length) break;
       options.sort((x, y) => affordRatio(next, x) - affordRatio(next, y));
       next = buy(next, options[0].id);
@@ -528,7 +533,7 @@ function freshRun(s: GameState): GameState {
 
 export function entropyGain(s: GameState) {
   if (!lv(s, "horizon") || s.challenge) return D(0);
-  return softcap(s.darkTotal.div(BAL.entropyBase).pow(BAL.entropyExp).mul(1.2 ** lv(s, "bloom") * 1.3 ** lv(s, "arrow")), BAL.entropyCap).floor();
+  return softcap(s.darkTotal.div(BAL.entropyBase).pow(BAL.entropyExp).mul(1.2 ** lv(s, "bloom") * 1.3 ** lv(s, "arrow") * effectMult(s, "entropy")), BAL.entropyCap).floor();
 }
 
 /** resets dark matter too; keeps entropy layer, plus gear and sectors with Wormhole */
@@ -564,7 +569,7 @@ export const BANG_BASE = 4e6;
 export const BANG_MIN = BANG_BASE * 0.25 ** (4 / 3);
 export function aetherGain(s: GameState) {
   if (!lv(s, "egg") || s.challenge) return D(0);
-  return s.entropyTotal.div(BANG_BASE).pow(0.75).mul(4).floor();
+  return s.entropyTotal.div(BANG_BASE).pow(0.75).mul(4 * effectMult(s, "aether")).floor();
 }
 
 /** a new universe: run, dark and entropy reset (one-time entropy unlocks stay); civ, legacy, aether, gear and sectors stay */
@@ -583,6 +588,7 @@ export function bigBang(s: GameState): GameState {
   return withStarters({
     ...fresh,
     ...keepCiv(s),
+    sleeper: { ...s.sleeper, vow: null },
     levels,
     entropy: D(first ? 1000 : 0),
     entropyTotal: D(first ? 1000 : 0),
@@ -596,6 +602,18 @@ export function bigBang(s: GameState): GameState {
     equipped: s.equipped,
     fleet: { ...fresh.fleet, zone: s.fleet.zone, maxZone: s.fleet.maxZone, kills: s.fleet.kills, enemyHp: ZONES[s.fleet.zone].hp },
   });
+}
+
+/** sacrifice the universe to the bound god: everything below the Sleeper resets, and the god is enshrined for good */
+export function sacrifice(s: GameState): GameState {
+  if (!canSacrifice(s)) return s;
+  const levels: Record<string, number> = {};
+  for (const n of NODES) if (n.layer === "sleeper" && s.levels[n.id]) levels[n.id] = s.levels[n.id];
+  const sl = { ...s.sleeper, shrine: [...s.sleeper.shrine, s.sleeper.vow!], vow: null };
+  const next = withStarters({ ...newGame(), levels, whispers: s.whispers, sleeper: sl, seen: s.seen, auto: s.auto });
+  // the colonies that fed the choir are gone
+  if (assigned(sl.choir) > acolytes(next)) return { ...next, sleeper: { ...next.sleeper, choir: { chant: 0, watch: 0, fight: 0, dream: 0 } } };
+  return next;
 }
 
 /** new, larger galaxy: civilization and civ upgrades reset, everything else stays */

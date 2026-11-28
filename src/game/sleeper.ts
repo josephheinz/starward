@@ -3,6 +3,7 @@ import Decimal from "break_infinity.js";
 import type { GameState } from "./engine";
 import { lv } from "./engine";
 import { civStats, hasTech } from "./civ";
+import { GOD_MAP, SHRINE_MAX, godFor, godMult, type GodId } from "./gods";
 
 // ---------- sigils and the circle ----------
 
@@ -13,11 +14,14 @@ export const SIGILS: Record<SigilId, string> = {
 export const SIGIL_IDS = Object.keys(SIGILS) as SigilId[];
 
 /** what a ritual can change; all multipliers (1 = no change) */
-export type Effect = "damage" | "sigils" | "loot" | "whispers" | "sanity" | "cooldown" | "energy" | "dark" | "ward" | "hp" | "calm" | "ministry";
+export type Effect =
+  | "damage" | "sigils" | "loot" | "whispers" | "sanity" | "cooldown" | "energy" | "dark" | "ward" | "hp" | "calm" | "ministry"
+  | "matter" | "entropy" | "aether" | "alloys" | "science" | "research" | "fleet" | "tap";
 export const EFFECT_TEXT: Record<Effect, string> = {
   damage: "Descent damage", sigils: "sigil drops", loot: "gear drops", whispers: "whispers", sanity: "sanity regen",
   cooldown: "rite cooldowns", energy: "all energy", dark: "dark matter gain", ward: "Ward", hp: "Witness HP",
-  calm: "dread decay", ministry: "rewrite cost",
+  calm: "dread decay", ministry: "rewrite cost", matter: "matter", entropy: "entropy gain", aether: "aether gain",
+  alloys: "alloys", science: "science", research: "research speed", fleet: "fleet attack and hull", tap: "tap power",
 };
 
 type Pair = { name: string; effect: Effect; mult: number };
@@ -236,6 +240,10 @@ export type SleeperState = {
   equipped: (string | null)[];
   descent: Descent;
   lastDrop: string | null;
+  /** god bound by the last matching ritual, until Big Bang or sacrifice */
+  vow: GodId | null;
+  /** gods the universe was sacrificed to, forever */
+  shrine: GodId[];
 };
 
 export const newDescent = (): Descent => ({
@@ -246,7 +254,7 @@ export const newDescent = (): Descent => ({
 export const newSleeper = (): SleeperState => ({
   dread: 0, sigils: { eye: 1, blade: 1, key: 1, salt: 1 }, circle: [null, null, null, null], ritual: 0, chanting: [], active: [],
   choir: { chant: 0, watch: 0, fight: 0, dream: 0 }, loyalty: 80, records: [], rewrites: {}, watchers: 0,
-  items: {}, equipped: SLOTS.map(() => null), descent: newDescent(), lastDrop: null,
+  items: {}, equipped: SLOTS.map(() => null), descent: newDescent(), lastDrop: null, vow: null, shrine: [],
 });
 
 export const sleeperOpen = (s: GameState) => lv(s, "stirs") > 0;
@@ -262,9 +270,9 @@ export const dreadTier = (s: GameState) => (s.sleeper.dread >= 75 ? 3 : s.sleepe
 export const TIER_NAME = ["Calm", "Uneasy", "Watched", "Unmade"];
 export const CURSES = ["", "All energy ×0.5", "Rite cooldowns ×1.5; new ritual pairs may invert", "Witness HP ×0.5; numbers go dark"];
 
-/** product of every source of an effect: ritual pairs and rewrites */
+/** product of every source of an effect: ritual pairs, rewrites and gods */
 export function mult(s: GameState, e: Effect) {
-  let m = 1;
+  let m = godMult(s.sleeper.vow, s.sleeper.shrine, e);
   for (const p of s.sleeper.active) {
     const def = pairOf(p);
     if (def?.effect === e) m *= p.inverted ? 1 / def.mult : def.mult;
@@ -371,8 +379,19 @@ function finishRitual(s: GameState): GameState {
   const tier = dreadTier(s);
   const pairs = ringPairs(s.sleeper.chanting).filter((p) => p.pair);
   const active = pairs.map((p) => ({ a: p.a, b: p.b, inverted: tier >= 2 && Math.random() < 0.2 }));
-  return addDread(withS(s, { ritual: 0, chanting: [], active }), 3 * active.length);
+  const god = canBind(s, s.sleeper.chanting);
+  const vow = god ? god.id : s.sleeper.vow;
+  return addDread(withS(s, { ritual: 0, chanting: [], active, vow }), 3 * active.length + (god ? 10 : 0));
 }
+
+/** the god this circle would bind, if nothing is bound and it isn't enshrined yet */
+export function canBind(s: GameState, circle: (SigilId | null)[]) {
+  const g = godFor(circle);
+  if (!g || s.sleeper.vow || s.sleeper.shrine.includes(g.id)) return null;
+  return g;
+}
+export const canSacrifice = (s: GameState) => !!s.sleeper.vow && s.sleeper.shrine.length < SHRINE_MAX;
+export const vowGod = (s: GameState) => (s.sleeper.vow ? GOD_MAP[s.sleeper.vow] : null);
 
 export function assign(s: GameState, role: keyof Choir, delta: number): GameState {
   const c = { ...s.sleeper.choir };

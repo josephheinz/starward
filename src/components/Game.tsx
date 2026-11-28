@@ -7,7 +7,7 @@ import { Eye, Maximize, Minus, Plus, RotateCcw } from "lucide-react";
 import { CURRENCY_NAME, NODES, NODE_MAP, type Currency, type NodeDef } from "@/game/nodes";
 import {
   BAL, allocate, applyTap, autoEquip, blackHole, devMaxAll, forge, forgeAll, buy, canBuy, cost, darkGain, equip, fmt, isHinted, isUnlocked, load, lv,
-  newGame, save, takeAway, type Away, scan, colonize, startBuild, civUnlocked, demolish, studyAnomaly, maxLv, aetherGain, bigBang, BANG_MIN, isExcluded, setAuto, startChallenge, abandonChallenge, CHALLENGES, queueTech, unqueueTech, togglePolicy, ascend, legacyGain, setShip, setZone, entropyGain, unequip, stats, supernova, tick, wipe, type GameState,
+  newGame, save, takeAway, type Away, scan, colonize, startBuild, civUnlocked, demolish, studyAnomaly, maxLv, aetherGain, bigBang, BANG_MIN, isExcluded, setAuto, startChallenge, abandonChallenge, CHALLENGES, queueTech, unqueueTech, togglePolicy, ascend, sacrifice, legacyGain, setShip, setZone, entropyGain, unequip, stats, supernova, tick, wipe, type GameState,
 } from "@/game/engine";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -24,7 +24,7 @@ import { Rich } from "./rich";
 import { AutomationPanel, ChallengePanel } from "./meta";
 import { PolicyPanel, POLICY_PANEL_W, StarMap, TechPanel, fmtTime, starMapSize } from "./StarMap";
 import { FleetPanel, ForgePanel, GEAR_W, GearPanel, PANEL_W, ResearchPanel } from "./panels";
-import { DESCENT_W, DescentPanel, RITE_W, RitePanel, WITNESS_W, WitnessPanel } from "./sleeper";
+import { DESCENT_W, DescentPanel, RITE_W, RitePanel, Shrine, WITNESS_W, WitnessPanel } from "./sleeper";
 import {
   RITES, anoint, assign, beginRitual, descentOpen, dreadTier, equipItem, fightTitan, rewrite, setDescentZone, setSocket, sleeperOpen,
   unequipItem, castRite,
@@ -263,7 +263,7 @@ export default function Game() {
   const hasFleet = lv(state, "hangar") > 0;
   const hasCiv = civUnlocked(state);
   const hasAether = lv(state, "egg") > 0 || state.aetherTotal.gt(0);
-  const hasAuto = ["autobuy", "autolab", "autonova", "autohole", "autoforge"].some((id) => lv(state, id) > 0);
+  const hasAuto = ["autobuy", "autodark", "autoentropy", "autolab", "autonova", "autohole", "autoforge"].some((id) => lv(state, id) > 0);
   const hasTrials = lv(state, "trials") > 0;
   const hasLegacy = state.legacyTotal > 0 || legacy > 0;
   const hasSleeper = sleeperOpen(state);
@@ -428,6 +428,7 @@ export default function Game() {
               onRitual={() => setState((s) => s && beginRitual(s))}
               onAssign={(role, d) => setState((s) => s && assign(s, role, d))}
               onRewrite={(id, o) => setState((s) => s && rewrite(s, id, o))}
+              onSacrifice={() => setState((s) => s && sacrifice(s))}
             />
             {hasDescent && (
               <DescentPanel
@@ -549,6 +550,7 @@ export default function Game() {
         )}
       </div>
 
+      {hasSleeper && <Shrine state={state} />}
       {tier > 0 && <div className={`dread-veil pointer-events-none absolute inset-0 dread-veil-${tier}`} />}
       <div className="absolute right-4 bottom-4 flex items-center gap-1 rounded-lg border bg-popover p-1 shadow-sm" data-no-pan>
         <Button variant="ghost" size="icon-sm" aria-label="Zoom out" onClick={() => zoom(1 / 1.25)}>

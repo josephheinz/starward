@@ -53,6 +53,8 @@ export function AutomationPanel({ state, onSet }: { state: GameState; onSet: (pa
       </CardHeader>
       <CardContent className="space-y-2.5" data-no-pan>
         {has("autobuy") && <Toggle on={a.buy} label="Buy normal upgrades" onClick={() => onSet({ buy: !a.buy })} />}
+        {has("autodark") && <Toggle on={a.dark} label="Buy dark matter upgrades" onClick={() => onSet({ dark: !a.dark })} />}
+        {has("autoentropy") && <Toggle on={a.entropy} label="Buy entropy upgrades" onClick={() => onSet({ entropy: !a.entropy })} />}
         {has("autolab") && <Toggle on={a.lab} label="Assign research power" onClick={() => onSet({ lab: !a.lab })} />}
         {has("autoforge") && <Toggle on={a.forge} label="Forge and fit gear" onClick={() => onSet({ forge: !a.forge })} />}
         {has("autonova") && (

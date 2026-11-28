@@ -5,6 +5,7 @@ import {
   BUILDINGS, BUILDING_GROWTH, COLONY_TRAVEL_S, RARES, SYS_TYPES, galaxyFor, systemsFor,
   type BuildingId, type Rare, type Res,
 } from "./galaxy";
+import { mult as effectMult } from "./sleeper";
 import { POLICY_COOLDOWN_S, TECH_MAP, type PolicyId } from "./tech";
 
 export type SysState = {
@@ -121,10 +122,10 @@ export function civStats(s: GameState) {
     }
   }
   const n = (id: BuildingId) => counts[id] ?? 0;
-  alloysPerSec *= (hasPolicy(s, "industrial") ? 1.5 : 1) * (hasPolicy(s, "academic") ? 0.75 : 1) * 1.5 ** lv(s, "elder");
+  alloysPerSec *= (hasPolicy(s, "industrial") ? 1.5 : 1) * (hasPolicy(s, "academic") ? 0.75 : 1) * 1.5 ** lv(s, "elder") * effectMult(s, "alloys");
   sciencePerSec *=
     (hasPolicy(s, "academic") ? 1.5 : 1) * (hasPolicy(s, "industrial") ? 0.75 : 1) * (hasPolicy(s, "militarist") ? 0.8 : 1) *
-    (n("archive") ? 2 : 1) * 1.5 ** lv(s, "ancestral");
+    (n("archive") ? 2 : 1) * 1.5 ** lv(s, "ancestral") * effectMult(s, "science");
   for (const r of RARES) rares[r] *= mercantile ? 2 : 1;
   if (hasTech(s, "lore")) rares.relics *= 2;
 
